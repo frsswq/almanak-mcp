@@ -1,4 +1,23 @@
-# Almanak SDK
+# Almanak
+
+*Indonesia, in facts and figures.*
+
+Almanak is a private data lakehouse for research on Indonesia.
+It brings official statistics, company filings, and other primary sources together so analysts can compare data across companies, industries, regions, and years.
+
+## How Almanak organizes the data
+
+The data lake keeps the original files separate from the Parquet tables prepared for analysis.
+Almanak checks each table against its catalog and uses common identifiers to connect records across sources.
+For example, analysts can group companies by the province of their headquarters and compare those groups with regional statistics.
+
+Each fact in a table carries the SHA-256 hash of its source file.
+A source manifest links that hash to the original file so analysts can trace a result back to the evidence.
+
+## Python SDK
+
+This repository contains the SDK and a fictional sample dataset.
+The private data lake requires separate access.
 
 Use DuckDB SQL and Polars to query Parquet files from a YAML catalog.
 The SDK runs on Python 3.11 or later.
