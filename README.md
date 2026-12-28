@@ -1,3 +1,5 @@
+<img src="assets/almanak.svg" width="80" height="80" alt="" />
+
 # Almanak
 
 *Indonesia, in facts and figures.*
