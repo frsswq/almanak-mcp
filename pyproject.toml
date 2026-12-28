@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "almanak-sdk"
+version = "0.1.0"
+description = "Query Parquet catalogs with DuckDB and Polars."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["duckdb>=1.2", "polars>=1.20", "pyyaml>=6"]
+
+[project.optional-dependencies]
+hf = ["huggingface-hub>=0.28"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/almanak"]
+
+[tool.ruff]
+line-length = 100

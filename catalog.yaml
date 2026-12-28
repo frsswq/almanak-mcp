@@ -1,0 +1,8 @@
+vault_name: example
+domains:
+  shop:
+    tables:
+      orders:
+        path: orders.parquet
+        primary_key: [order_id]
+        description: Fictional orders for the SDK example.
