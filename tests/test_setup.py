@@ -18,7 +18,16 @@ from huggingface_hub.errors import HfHubHTTPError
 
 from almanak import load_catalog
 from almanak.cli import main
-from almanak.setup_data import CATALOG, active_data, active_file
+from almanak.setup_data import CATALOG_FILE, active_data, active_file
+
+CATALOG_TEXT = """
+vault_name: almanak
+storage: {hf_curated_repo: frsswq/almanak}
+dimensions:
+  dim_entity: {path: tables/001.parquet, primary_key: [entity_id]}
+manifests:
+  source_manifest: {path: tables/002.parquet, primary_key: [source_sha256]}
+"""
 
 
 class SetupTests(unittest.TestCase):
@@ -35,16 +44,20 @@ class SetupTests(unittest.TestCase):
         self.login = self.enterContext(patch("huggingface_hub.login"))
         self.api = self.enterContext(patch("huggingface_hub.HfApi"))
         self.download = self.enterContext(patch("huggingface_hub.snapshot_download"))
-        self.catalog = load_catalog(CATALOG)
-        self.catalog.tables = {
-            k: self.catalog.get_table(k) for k in ("dim_entity", "source_manifest")
-        }
-        self.enterContext(patch("almanak.setup_data.load_catalog", return_value=self.catalog))
         self.candidate = self.home / "candidate"
+        self.candidate.mkdir()
+        (self.candidate / CATALOG_FILE).write_text(CATALOG_TEXT, encoding="utf-8")
+        self.enterContext(
+            patch(
+                "huggingface_hub.hf_hub_download",
+                side_effect=lambda *_, **__: str(self.candidate / CATALOG_FILE),
+            )
+        )
+        self.catalog = load_catalog(self.candidate / CATALOG_FILE)
         self.entity = self.catalog.resolve_local_path("dim_entity", self.candidate)
         self.manifest = self.catalog.resolve_local_path("source_manifest", self.candidate)
-        self.entity.parent.mkdir(parents=True)
-        self.manifest.parent.mkdir(parents=True)
+        self.entity.parent.mkdir(parents=True, exist_ok=True)
+        self.manifest.parent.mkdir(parents=True, exist_ok=True)
         pl.DataFrame({"entity_id": ["TEST"]}).write_parquet(self.entity)
         pl.DataFrame({"source_sha256": ["a" * 64]}).write_parquet(self.manifest)
         self.download.return_value = str(self.candidate)
@@ -72,9 +85,10 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(args["revision"], "abc123")
         self.assertEqual(args["token"], "test-token")
         self.assertCountEqual(
-            args["allow_patterns"], [t.rel_path for t in self.catalog.list_tables()]
+            args["allow_patterns"], [CATALOG_FILE, "tables/001.parquet", "tables/002.parquet"]
         )
-        self.assertEqual(active_data(), (self.catalog, self.candidate))
+        catalog, folder = active_data()
+        self.assertEqual((catalog.tables, folder), (self.catalog.tables, self.candidate))
         self.assertNotIn("test-token", active_file().read_text() + self.output.getvalue())
         with redirect_stdout(io.StringIO()) as stdout:
             self.assertEqual(main(["mcp-config"]), 0)
@@ -88,7 +102,8 @@ class SetupTests(unittest.TestCase):
             self.assertNotIn("test-token", str(register.call_args))
         with patch("almanak.mcp_server.run_server") as run:
             self.assertEqual(main(config["args"][-2:]), 0)
-            run.assert_called_once_with(self.catalog, self.candidate)
+            catalog, folder = run.call_args.args
+            self.assertEqual((catalog.tables, folder), (self.catalog.tables, self.candidate))
         self.token.assert_called_once()
         for source in (["--demo"], ["--catalog", "my catalog.yaml"]):
             with redirect_stdout(io.StringIO()) as stdout:
@@ -110,7 +125,8 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(json.loads(active_file().read_text())["revision"], "abc456")
         with patch("almanak.mcp_server.run_server") as run:
             self.assertEqual(main(args), 0)
-            run.assert_called_once_with(self.catalog, self.candidate)
+            catalog, folder = run.call_args.args
+            self.assertEqual((catalog.tables, folder), (self.catalog.tables, self.candidate))
 
     def test_bad_update_keeps_last_working_copy(self):
         active_file().parent.mkdir(parents=True)
@@ -158,4 +174,4 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(main(["mcp-setup"]), 0)
         self.entity.unlink()
         self.assertEqual(main(["mcp"]), 1)
-        self.assertIn("dim_entity.parquet", self.errors.getvalue())
+        self.assertIn("tables/001.parquet", self.errors.getvalue())

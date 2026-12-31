@@ -53,7 +53,7 @@ Replace `codex` in the examples with `pi`, `claude`, `antigravity`, `grok`, `gem
 
 Sign in to Hugging Face and [request access to Almanak](https://huggingface.co/datasets/frsswq/almanak).
 The dataset owner reviews each request.
-While you wait, browse the [table catalog](src/almanak/indonesia.yaml) or [try the public demo](#try-the-public-demo).
+While you wait, [try the public demo](#try-the-public-demo).
 
 After approval, use the same account to download the data and register your client.
 
@@ -73,8 +73,7 @@ Restart the client and ask it a question.
 > Use Almanak to compare Jakarta’s monthly minimum wage in 2024 and 2025.
 > Show the amounts in rupiah, calculate the percentage change, and cite the source for each year.
 
-To check the answer, look for the two observations in `kemnaker_labor__ump_historical`.
-Use `get_source` with each row’s `source_sha256` to identify the original workbook.
+To check the answer, use `get_source` with each row’s `source_sha256` to identify the original workbook.
 
 Run `uv run almanak mcp-setup` again to update the data, then restart the client.
 You do not need to register the server again.
@@ -227,3 +226,9 @@ Remote scans load the table into memory before they return a Polars LazyFrame.
 Call `vault.search_docs("inventory", table="documents.pages")` with a table that has one row per page.
 It must contain `ticker`, `entity_id`, `year`, `doc_type`, `filename`, `page_num`, `source_sha256`, and `page_text`.
 The search returns pages that contain all terms and sorts them by the number of matches.
+
+## License
+
+The code is available under the [MIT License](LICENSE).
+The license does not cover the data.
+Each source keeps its own terms, and the map outlines use the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).

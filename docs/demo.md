@@ -10,7 +10,7 @@ The `source_sha256` column of an indicator has only the first one.
 Join `indicator_sources` on `province_code`, `year`, and `indicator` to get all of them.
 The page adds a query to the link when you run it, if the query has 4,000 characters or fewer.
 If you open a link with a custom query, select **Run query** to run it.
-Select **About** to see the publisher of each statistic.
+Each statistic links to its official source.
 Select **Connect MCP** to copy the setup command for your AI assistant and test the server.
 
 | Question | Statistic | Years | Source |

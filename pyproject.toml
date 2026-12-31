@@ -7,6 +7,8 @@ name = "almanak-mcp"
 version = "0.1.0"
 description = "Local MCP server and Python SDK for Parquet catalogs with DuckDB and Polars."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["duckdb>=1.4", "huggingface-hub>=1.0", "mcp>=2.4", "polars>=1.20", "pyyaml>=6"]
 

@@ -13,7 +13,9 @@ import duckdb
 from almanak.catalog import Catalog, load_catalog
 from almanak.client import Vault
 
-CATALOG = Path(__file__).with_name("indonesia.yaml")
+REPO = "frsswq/almanak"
+# The table list is in the dataset, so only approved accounts can read it.
+CATALOG_FILE = "catalog.yaml"
 
 
 def active_file() -> Path:
@@ -39,36 +41,46 @@ def active_data() -> tuple[Catalog, Path]:
     ):
         raise ValueError("Invalid download record. Run 'almanak mcp-setup' again.")
     folder = Path(data["path"])
-    catalog = load_catalog(CATALOG)
+    if not (folder / CATALOG_FILE).is_file():
+        raise ValueError(f"Missing {CATALOG_FILE}. Run 'almanak mcp-setup' again.")
+    catalog = load_catalog(folder / CATALOG_FILE)
     _check_files(catalog, folder)
     return catalog, folder
 
 
 def download_data(token: str) -> None:
-    from huggingface_hub import HfApi, snapshot_download
+    from huggingface_hub import HfApi, hf_hub_download, snapshot_download
 
-    catalog = load_catalog(CATALOG)
-    repo = catalog.storage.hf_curated_repo
-    assert repo
-    info = HfApi(token=token).dataset_info(repo, files_metadata=True)
+    info = HfApi(token=token).dataset_info(REPO, files_metadata=True)
     if not info.sha:
         raise ValueError("Hugging Face did not return a dataset revision.")
+    pointer = active_file()
+    pointer.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    cache = pointer.parent / "hf"
+    catalog = load_catalog(
+        hf_hub_download(
+            REPO,
+            CATALOG_FILE,
+            repo_type="dataset",
+            revision=info.sha,
+            token=token,
+            cache_dir=cache,
+        )
+    )
     hashes = {file.rfilename: file.lfs.sha256 for file in info.siblings or [] if file.lfs}
     paths = [table.rel_path for table in catalog.list_tables()]
     for path in paths:
         if not hashes.get(path):
             raise ValueError(f"Missing file or SHA-256 for {path} in revision {info.sha[:12]}.")
 
-    pointer = active_file()
-    pointer.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    print(f"Downloading {len(paths)} tables from {repo} at {info.sha[:12]} ...")
+    print(f"Downloading {len(paths)} tables from {REPO} at {info.sha[:12]} ...")
     snapshot = snapshot_download(
-        repo,
+        REPO,
         repo_type="dataset",
         revision=info.sha,
         token=token,
-        allow_patterns=paths,
-        cache_dir=pointer.parent / "hf",
+        allow_patterns=[CATALOG_FILE, *paths],
+        cache_dir=cache,
         max_workers=3,
     )
     assert isinstance(snapshot, str)
@@ -114,7 +126,7 @@ def run_setup() -> int:
     except HfHubHTTPError as exc:
         if exc.response.status_code in (401, 403, 404):
             print(
-                "Check that your Hugging Face account and token can read frsswq/almanak.",
+                "Check that your Hugging Face account and token can read " + REPO + ".",
                 file=sys.stderr,
             )
         else:

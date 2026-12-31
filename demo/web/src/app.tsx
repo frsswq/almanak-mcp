@@ -479,7 +479,7 @@ export const App = () => {
           {mode === "compare" && (
             <CompareView filters={filters} change={change} />
           )}
-          {mode === "about" && <AboutView filters={filters} change={change} />}
+          {mode === "about" && <AboutView />}
           {mode === "sql" && <SqlView filters={filters} change={change} />}
           {mode === "mcp" && <McpView filters={filters} change={change} />}
         </Suspense>
