@@ -16,6 +16,11 @@ declare module "react" {
 
 type Code = keyof typeof map.provinces;
 const codes = Object.keys(map.provinces) as Code[];
+type DetailedMap = typeof import("../../map-detail.json");
+const loadDetailedMap = async (): Promise<DetailedMap> => {
+  const loaded = await import("../../map-detail.json");
+  return loaded.default;
+};
 const shades = [1, 2, 3, 4, 5];
 const maxZoom = 8;
 const dragThreshold = 4;
@@ -88,12 +93,14 @@ export const ProvinceMap = ({
   const { selected, ranking } = data;
   const [hovered, setHovered] = useState<Code | null>(null);
   const [view, setView] = useState(fullView);
+  const [detailed, setDetailed] = useState<DetailedMap | null>(null);
   const [shown, setShown] = useState(selected.code);
   const frame = useRef<SVGSVGElement>(null);
   const pointers = useRef(new Map<number, Point>());
   const pressed = useRef<Point>({ x: 0, y: 0 });
   const dragged = useRef(false);
   const { zoom } = view;
+  const isZoomed = zoom > 1;
   const active = map.provinces[selected.code as Code];
 
   // Keep a province that was selected outside the map in view.
@@ -109,6 +116,28 @@ export const ProvinceMap = ({
       setView(moveView(view, point, center));
     }
   }
+
+  // Only visitors who zoom load the detailed outlines.
+  useEffect(() => {
+    if (!isZoomed || detailed) {
+      return;
+    }
+    let isCurrent = true;
+    const load = async () => {
+      try {
+        const loaded = await loadDetailedMap();
+        if (isCurrent) {
+          setDetailed(loaded);
+        }
+      } catch {
+        // The simple outlines stay on the map. The next zoom tries again.
+      }
+    };
+    void load();
+    return () => {
+      isCurrent = false;
+    };
+  }, [isZoomed, detailed]);
 
   useEffect(() => {
     const svg = frame.current;
@@ -226,7 +255,7 @@ export const ProvinceMap = ({
         className="map"
         viewBox={`${view.x} ${view.y} ${map.width / zoom} ${map.height / zoom}`}
         aria-label="Map of Indonesian provinces"
-        data-zoomed={zoom > 1}
+        data-zoomed={isZoomed}
         style={{ "--zoom": zoom }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -267,7 +296,15 @@ export const ProvinceMap = ({
                 }
               }}
             >
-              <path d={path} fill={shade(code)} />
+              {isZoomed && detailed ? (
+                <path
+                  d={detailed.paths[code]}
+                  fill={shade(code)}
+                  transform={`scale(${1 / detailed.detail})`}
+                />
+              ) : (
+                <path d={path} fill={shade(code)} />
+              )}
               {small && (
                 <circle cx={x} cy={y} r={22 / zoom} fill="transparent" />
               )}

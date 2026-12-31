@@ -1,4 +1,4 @@
-"""Build the province map from a geoBoundaries IDN ADM1 GeoJSON file."""
+"""Build the province maps from the simplified and full geoBoundaries IDN ADM1 GeoJSON files."""
 
 import json
 import sys
@@ -9,12 +9,15 @@ import duckdb
 
 WIDTH, WEST, EAST, NORTH, SOUTH = 2192, 94.8, 141.2, 6.2, -11.2
 SCALE = WIDTH / (EAST - WEST)
+# The zoomed map has this many grid steps for each unit of the full map.
+DETAIL = 4
 
 
-def trace(ring: list) -> list:
+def trace(ring: list, detail: int) -> list:
+    scale = SCALE * detail
     points = []
     for lon, lat, *_ in ring:
-        point = (round((lon - WEST) * SCALE), round((NORTH - lat) * SCALE))
+        point = (round((lon - WEST) * scale), round((NORTH - lat) * scale))
         if points and point == points[-1]:
             continue
         if len(points) > 1:
@@ -29,7 +32,7 @@ def area(points: list) -> float:
     return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in pairwise(points))) / 2
 
 
-def build(root: Path, boundaries: dict) -> dict:
+def build(root: Path, boundaries: dict, detail: int = 1) -> dict:
     codes = dict(
         duckdb.read_parquet(str(root / "dimensions/dim_region_bps.parquet"))
         .project("iso_3166_2, region_id")
@@ -41,7 +44,9 @@ def build(root: Path, boundaries: dict) -> dict:
         polygons = (
             shape["coordinates"] if shape["type"] == "MultiPolygon" else [shape["coordinates"]]
         )
-        rings = [ring for polygon in polygons if area(ring := trace(polygon[0])) >= 4]
+        rings = [
+            ring for polygon in polygons if area(ring := trace(polygon[0], detail)) >= 4 * detail**2
+        ]
         main = max(rings, key=area)
         path = ""
         for ring in rings:
@@ -60,7 +65,14 @@ def build(root: Path, boundaries: dict) -> dict:
 
 
 if __name__ == "__main__":
-    result = build(Path(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text(encoding="utf-8")))
-    Path(__file__).with_name("map.json").write_text(
-        json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8"
-    )
+    root, simplified, full = map(Path, sys.argv[1:])
+    result = build(root, json.loads(simplified.read_text(encoding="utf-8")))
+    detailed = build(root, json.loads(full.read_text(encoding="utf-8")), DETAIL)["provinces"]
+    paths = {code: province["path"] for code, province in detailed.items()}
+    for name, data in {
+        "map.json": result,
+        "map-detail.json": {"detail": DETAIL, "paths": paths},
+    }.items():
+        Path(__file__).with_name(name).write_text(
+            json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8"
+        )

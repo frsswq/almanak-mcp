@@ -96,7 +96,8 @@ Ultracite checks the app with Oxlint, Oxfmt, and the shadcn rules.
 
 [The map builder](../demo/map.py) simplifies the 2017 province outlines from [geoBoundaries](https://www.geoboundaries.org/).
 The outlines are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
-[The outline file](../demo/map.json) is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+The page loads [the simple outlines](../demo/map.json) first and [the detailed outlines](../demo/map-detail.json) when a visitor zooms.
+Both outline files are available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 
 Run the tests from the repository root with Node.js 22.18 or later.
 They use the public snapshot and require no credentials.
@@ -125,10 +126,10 @@ uv run python demo/snapshot.py /path/to/curated
 node --test demo/worker.test.mjs
 ```
 
-To rebuild the map, also download the simplified ADM1 GeoJSON file for Indonesia from geoBoundaries.
+To rebuild the map, also download the simplified and the full ADM1 GeoJSON files for Indonesia from geoBoundaries.
 
 ```sh
-uv run python demo/map.py /path/to/curated /path/to/geoBoundaries.geojson
+uv run python demo/map.py /path/to/curated /path/to/simplified.geojson /path/to/full.geojson
 ```
 
 After changing the public files, rebuild the site before deploying the Worker so that the two copies stay in sync.

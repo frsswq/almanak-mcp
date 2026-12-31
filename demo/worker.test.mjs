@@ -4,6 +4,7 @@ import { readFileSync, statSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import worker from "./worker.mjs";
 import indicators from "./indicators.json" with { type: "json" };
+import detailedMap from "./map-detail.json" with { type: "json" };
 import map from "./map.json" with { type: "json" };
 import registry from "./registry.json" with { type: "json" };
 import {
@@ -102,6 +103,7 @@ test("MCP and the browser give the same Jakarta result", async () => {
 
 test("Every question gives consistent ranks, trends and official sources", () => {
   assert.deepEqual(Object.keys(map.provinces).sort(), Object.keys(provinces).sort());
+  assert.deepEqual(Object.keys(detailedMap.paths).sort(), Object.keys(provinces).sort());
   const registryHosts = new Set(["www.bi.go.id", "satudata.kemnaker.go.id"]);
   for (const q of registry.questions) {
     if (!q.build) continue;
