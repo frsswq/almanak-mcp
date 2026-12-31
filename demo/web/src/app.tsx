@@ -140,10 +140,10 @@ const Header = ({
       <img src="/mark.svg" alt="" width="24" height="24" />
       Almanak
     </a>
-    <div className="flex items-center sm:gap-3">
+    <div className="flex items-center sm:gap-1">
       <Button
         variant="ghost"
-        size="icon-lg"
+        size="icon"
         render={
           <a
             href="https://www.linkedin.com/in/farissaifuddinwafiq"
@@ -162,7 +162,7 @@ const Header = ({
       </Button>
       <Button
         variant="ghost"
-        size="icon-lg"
+        size="icon"
         render={
           <a
             href={repository}
@@ -180,7 +180,9 @@ const Header = ({
         />
       </Button>
       <Dialog>
-        <DialogTrigger render={<Button />}>Connect MCP</DialogTrigger>
+        <DialogTrigger render={<Button className="ml-2 sm:ml-1" />}>
+          Connect MCP
+        </DialogTrigger>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Connect Almanak</DialogTitle>
