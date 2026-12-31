@@ -5,6 +5,9 @@ The map covers 34 provinces and 25 research questions across 14 official domains
 Use the five tabs, one for each theme, or select **All questions** to search questions by theme.
 Use the **Compare** tab to plot two statistics and see all 25 for one or two provinces.
 Use the **SQL** tab to run read-only SQLite queries on the public tables in your browser.
+Some figures have more than one source file.
+The `source_sha256` column of an indicator has only the first one.
+Join `indicator_sources` on `province_code`, `year`, and `indicator` to get all of them.
 The page adds a query to the link when you run it, if the query has 4,000 characters or fewer.
 If you open a link with a custom query, select **Run query** to run it.
 Select **About** to see the publisher of each statistic.
@@ -67,7 +70,7 @@ No account or API token is required.
 | `purchasing_power` | `province`, `food`, `year` | Selected result, sources, and eight annual values |
 | `rank_provinces` | `food`, `year` | The ten highest quantities and their sources |
 | `province_statistic` | `statistic`, `province`, `year` | Selected value, rank, source, and annual values |
-| `rank_by_statistic` | `statistic`, `year` | All provinces with a figure, in order, and the source |
+| `rank_by_statistic` | `statistic`, `year` | All provinces with a figure, in order, and all sources |
 
 `statistic` is any of the 24 provincial indicator IDs listed by `list_provinces` (for example `investment`, `gdp_per_capita`, `fiscal_independence`, `transfers_per_capita`, `layoffs_per_employer`, or `hospitals_per_100k`).
 For example, call `province_statistic` with `{"statistic":"investment","province":"Sulawesi Tengah","year":2025}`.
@@ -95,7 +98,7 @@ Ultracite checks the app with Oxlint, Oxfmt, and the shadcn rules.
 The outlines are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 [The outline file](../demo/map.json) is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 
-Run the tests from the repository root with Node.js 22.12 or later.
+Run the tests from the repository root with Node.js 22.18 or later.
 They use the public snapshot and require no credentials.
 
 ```sh

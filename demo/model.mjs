@@ -197,7 +197,12 @@ function purchase(code, food, year) {
 const getDatum = (question, code, food, year) =>
   question === "food" ? purchase(code, food, year) : statistic(question, code, year);
 
-const questionSlice = memo((question, food, year) => {
+// The food changes only the food question, so all others share one cache entry.
+const foodKey = (question, food) => (question === "food" ? food : "rice");
+const questionSlice = (question, food, year) => slices(question, foodKey(question, food), year);
+const questionTrend = (question, code, food) => trends(question, code, foodKey(question, food));
+
+const slices = memo((question, food, year) => {
   const raw = provinceCodes.map((id) => getDatum(question, id, food, year));
   const known = raw
     .filter((p) => p.value !== null)
@@ -227,7 +232,7 @@ const questionSlice = memo((question, food, year) => {
   return { ranking, all, byCode };
 });
 
-const questionTrend = memo((question, code, food) =>
+const trends = memo((question, code, food) =>
   yearsByQuestion[question].map((y) => getDatum(question, code, food, y)),
 );
 
@@ -238,14 +243,10 @@ export function answer({ question, province, year, food = "rice" }) {
   if (!foods.includes(food)) throw new InputError("Use rice, eggs, chicken, beef or sugar.");
   if (!available.includes(year))
     throw new InputError(`Use a year from ${available[0]} to ${available.at(-1)}.`);
-  const { ranking, all, byCode } = questionSlice(
-    question,
-    question === "food" ? food : "rice",
-    year,
-  );
+  const { ranking, all, byCode } = questionSlice(question, food, year);
   return {
     selected: /** @type {NonNullable<ReturnType<typeof byCode.get>>} */ (byCode.get(code)),
-    trend: questionTrend(question, code, question === "food" ? food : "rice"),
+    trend: questionTrend(question, code, food),
     ranking,
     all,
   };
@@ -261,8 +262,8 @@ export function compare({ x, y, xFood = "rice", yFood = "rice", year }) {
     throw new InputError("These two statistics have no shared year.");
   if (!shared.includes(year))
     throw new InputError(`Use a shared year from ${shared[0]} to ${shared.at(-1)}.`);
-  const left = questionSlice(x, x === "food" ? xFood : "rice", year);
-  const right = questionSlice(y, y === "food" ? yFood : "rice", year);
+  const left = questionSlice(x, xFood, year);
+  const right = questionSlice(y, yFood, year);
   const points = provinceCodes.map((code) => ({
     code,
     province: provinces[code],
@@ -290,9 +291,8 @@ export function dossier({ province, year, food = "rice" }) {
   const items = questions.map((question) => {
     const available = yearsByQuestion[question];
     const activeYear = available.includes(year) ? year : /** @type {number} */ (available.at(-1));
-    const qFood = question === "food" ? food : "rice";
-    const { ranking, byCode } = questionSlice(question, qFood, activeYear);
-    const trend = questionTrend(question, code, qFood);
+    const { ranking, byCode } = questionSlice(question, food, activeYear);
+    const trend = questionTrend(question, code, food);
     const selected = /** @type {NonNullable<ReturnType<typeof byCode.get>>} */ (byCode.get(code));
     const prevValue = trend.find((pt) => pt.year === activeYear - 1)?.value ?? null;
     const pctChange =
@@ -350,12 +350,19 @@ export const publicTables = memo(() => {
     }
   }
   const indicatorRows = [];
+  const indicatorSources = [];
   for (const name of indicatorIds) {
     for (const year of yearsByQuestion[name]) {
       for (const code of provinceCodes) {
         const row = statistic(name, code, year);
         for (const s of row.sources) {
           addSource(s.label.replace(/ \(\d+\/\d+\)$/u, ""), s.format, s.sha256, s.url);
+          indicatorSources.push({
+            province_code: code,
+            year,
+            indicator: name,
+            source_sha256: s.sha256,
+          });
         }
         indicatorRows.push({
           province_code: code,
@@ -374,6 +381,7 @@ export const publicTables = memo(() => {
     provinces: provinceRows,
     food_purchasing_power: foodRows,
     province_indicators: indicatorRows,
+    indicator_sources: indicatorSources,
     sources: [...sourceMap.values()].sort((a, b) => a.source_sha256.localeCompare(b.source_sha256)),
   };
 });

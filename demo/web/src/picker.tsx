@@ -35,14 +35,6 @@ interface PickerProps {
   change: (value: string) => void;
 }
 
-interface GroupedPickerProps {
-  label: string;
-  hideLabel?: boolean;
-  value: string;
-  groups: OptionGroup[];
-  change: (value: string) => void;
-}
-
 export const Picker = ({
   label,
   hideLabel = false,
@@ -196,113 +188,23 @@ const labelFromGroups = (groups: OptionGroup[], value: string) => {
   return value;
 };
 
-/** A grouped, searchable picker for question and indicator lists. */
-export const GroupedSearchPicker = ({
-  label,
-  hideLabel = false,
+/** The search and list behavior that both grouped pickers share. */
+const GroupedCombobox = ({
   value,
   groups,
   change,
-}: GroupedPickerProps) => {
-  const id = useId();
-  const labelId = `${id}-label`;
-  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
-  const [query, setQuery] = useState("");
-  const visibleGroups = filterGroups(groups, query);
-
-  return (
-    <Field>
-      <FieldLabel
-        id={labelId}
-        htmlFor={id}
-        className={hideLabel ? "sr-only" : undefined}
-      >
-        {label}
-      </FieldLabel>
-      <Combobox
-        autoHighlight="always"
-        filter={() => true}
-        itemToLabel={(item: string) => labelFromGroups(groups, item)}
-        query={query}
-        value={value}
-        onOpenChange={(open) => {
-          if (open) {
-            setQuery("");
-          }
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) {
-            trigger?.focus();
-          }
-        }}
-        onQueryChange={setQuery}
-        onValueChange={(next) => {
-          if (next) {
-            change(next);
-          }
-        }}
-      >
-        <ComboboxTrigger
-          ref={setTrigger}
-          id={id}
-          aria-labelledby={`${labelId} ${id}`}
-          className="w-full justify-between"
-          render={<Button variant="outline" />}
-        >
-          <span className="truncate font-normal">
-            <ComboboxValue />
-          </span>
-        </ComboboxTrigger>
-        <ComboboxContent anchor={trigger} className="min-w-64">
-          <ComboboxInput
-            autoFocus
-            aria-label={`Search ${label.toLowerCase()}`}
-            placeholder="Search"
-            showTrigger={false}
-          />
-          {visibleGroups.length === 0 && (
-            <div className="text-muted-foreground py-2 text-center text-sm">
-              No matches
-            </div>
-          )}
-          <ComboboxList>
-            {visibleGroups.map((group, index) => (
-              <Fragment key={group.id}>
-                {index > 0 && <ComboboxSeparator />}
-                <ComboboxGroup>
-                  <ComboboxLabel>{group.label}</ComboboxLabel>
-                  {group.items.map((item) => (
-                    <ComboboxItem
-                      key={item.value}
-                      value={item.value}
-                      label={item.label}
-                    >
-                      {item.label}
-                    </ComboboxItem>
-                  ))}
-                </ComboboxGroup>
-              </Fragment>
-            ))}
-          </ComboboxList>
-        </ComboboxContent>
-      </Combobox>
-    </Field>
-  );
-};
-
-/** Tab-bar combobox trigger matching the native minimal tab strip. */
-export const QuestionTabPicker = ({
-  value,
-  active,
-  triggerLabel,
-  groups,
-  change,
+  searchLabel,
+  placeholder,
+  className,
+  children,
 }: {
   value: string;
-  active: boolean;
-  triggerLabel: ReactNode;
   groups: OptionGroup[];
   change: (value: string) => void;
+  searchLabel: string;
+  placeholder: string;
+  className: string;
+  children: (ref: (element: HTMLButtonElement | null) => void) => ReactNode;
 }) => {
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const [query, setQuery] = useState("");
@@ -332,19 +234,12 @@ export const QuestionTabPicker = ({
         }
       }}
     >
-      <ComboboxTrigger
-        ref={setTrigger}
-        aria-label="Browse all questions"
-        aria-pressed={active}
-        className="inline-flex items-center"
-      >
-        <span className="mr-1">{triggerLabel}</span>
-      </ComboboxTrigger>
-      <ComboboxContent anchor={trigger} className="w-72">
+      {children(setTrigger)}
+      <ComboboxContent anchor={trigger} className={className}>
         <ComboboxInput
           autoFocus
-          aria-label="Search questions"
-          placeholder="Search questions"
+          aria-label={searchLabel}
+          placeholder={placeholder}
           showTrigger={false}
         />
         {visibleGroups.length === 0 && (
@@ -375,3 +270,75 @@ export const QuestionTabPicker = ({
     </Combobox>
   );
 };
+
+/** A grouped, searchable picker for question and indicator lists. */
+export const GroupedSearchPicker = ({
+  label,
+  ...picker
+}: {
+  label: string;
+  value: string;
+  groups: OptionGroup[];
+  change: (value: string) => void;
+}) => {
+  const id = useId();
+  const labelId = `${id}-label`;
+  return (
+    <Field>
+      <FieldLabel id={labelId} htmlFor={id}>
+        {label}
+      </FieldLabel>
+      <GroupedCombobox
+        {...picker}
+        searchLabel={`Search ${label.toLowerCase()}`}
+        placeholder="Search"
+        className="min-w-64"
+      >
+        {(ref) => (
+          <ComboboxTrigger
+            ref={ref}
+            id={id}
+            aria-labelledby={`${labelId} ${id}`}
+            className="w-full justify-between"
+            render={<Button variant="outline" />}
+          >
+            <span className="truncate font-normal">
+              <ComboboxValue />
+            </span>
+          </ComboboxTrigger>
+        )}
+      </GroupedCombobox>
+    </Field>
+  );
+};
+
+/** Tab-bar combobox trigger matching the native minimal tab strip. */
+export const QuestionTabPicker = ({
+  active,
+  triggerLabel,
+  ...picker
+}: {
+  value: string;
+  active: boolean;
+  triggerLabel: ReactNode;
+  groups: OptionGroup[];
+  change: (value: string) => void;
+}) => (
+  <GroupedCombobox
+    {...picker}
+    searchLabel="Search questions"
+    placeholder="Search questions"
+    className="w-72"
+  >
+    {(ref) => (
+      <ComboboxTrigger
+        ref={ref}
+        aria-label="Browse all questions"
+        aria-pressed={active}
+        className="inline-flex items-center"
+      >
+        <span className="mr-1">{triggerLabel}</span>
+      </ComboboxTrigger>
+    )}
+  </GroupedCombobox>
+);

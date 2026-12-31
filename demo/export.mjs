@@ -164,17 +164,31 @@ export function exportDossier({ province, compareProvince = "", year, food = "ri
   );
 }
 
+// DuckDB and SQLite allow two columns with one name, but a JSON object does not.
+function uniqueNames(columns) {
+  const names = new Set();
+  for (const column of columns) {
+    let name = column;
+    for (let i = 1; names.has(name) || (i > 1 && columns.includes(name)); i++)
+      name = `${column}_${i}`;
+    names.add(name);
+  }
+  return [...names];
+}
+
 export function exportSqlResult({ sql, columns, rows }) {
-  const objects = rows.map((row) =>
-    Object.fromEntries(columns.map((col, idx) => [col, row[idx] ?? null])),
+  const names = uniqueNames(columns);
+  const records = rows.map((row) =>
+    Object.fromEntries(names.map((name, idx) => [name, row[idx] ?? null])),
   );
   const csvRows = rows.map((row) => columns.map((_, idx) => csvEscape(row[idx])).join(","));
   return {
     filename: "almanak-sql-result",
     csv: `${[columns.map(csvEscape).join(","), ...csvRows].join("\n")}\n`,
     json: JSON.stringify(
-      { generated_from: "almanak-explorer-sql", sql, row_count: rows.length, columns, records: objects },
-      null,
+      { generated_from: "almanak-explorer-sql", sql, row_count: rows.length, columns: names, records },
+      // SQLite returns integers above 2^53 as BigInt. Text keeps every digit.
+      (_, value) => (typeof value === "bigint" ? String(value) : value),
       2,
     ),
   };

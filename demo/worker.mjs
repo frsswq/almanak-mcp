@@ -147,6 +147,7 @@ function describe(name, { statistic: id, province = "3100", year }) {
     ...about,
     year,
     source: ranking[0]?.sources[0] ?? null,
+    ...(!perProvinceSources && { sources: ranking[0]?.sources ?? [] }),
     results: ranking.map(({ rank, code, province, value, note, sources }) => ({
       rank,
       code,

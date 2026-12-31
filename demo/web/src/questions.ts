@@ -1,7 +1,9 @@
 import {
+  defaultYear,
   formatFigure,
   formatShort,
   nearestYear,
+  parseShareState,
   safeProvince,
 } from "../../meta.mjs";
 import type { answer, statistics } from "../../model.mjs";
@@ -157,9 +159,6 @@ export const workbenchTabs: { id: "compare" | "sql"; label: string }[] = [
   { id: "sql", label: "SQL" },
 ];
 
-export const isQuestion = (value: string | null): value is Question =>
-  value !== null && Object.hasOwn(views, value);
-
 export const provinceOptions = Object.entries(provinces)
   .map(([value, label]) => ({ value, label }))
   .toSorted((a, b) => a.label.localeCompare(b.label));
@@ -169,30 +168,21 @@ export const foodOptions = foods.map((value) => ({
   label: capitalize(value),
 }));
 
-export const questionOptions = allQuestions.map((value) => ({
-  value,
-  label: views[value].label,
-}));
+const groupQuestions = (entries: typeof registryQuestions): OptionGroup[] =>
+  groups
+    .map(({ id, label }) => ({
+      id,
+      label,
+      items: entries
+        .filter((entry) => entry.group === id)
+        .map((entry) => ({ value: entry.id, label: entry.label })),
+    }))
+    .filter((group) => group.items.length > 0);
 
-export const questionGroups: OptionGroup[] = groups
-  .map((group) => ({
-    id: group.id,
-    label: group.label,
-    items: registryQuestions
-      .filter((entry) => entry.group === group.id)
-      .map((entry) => ({ value: entry.id, label: entry.label })),
-  }))
-  .filter((group) => group.items.length > 0);
-
-export const statisticGroups: OptionGroup[] = groups
-  .map((group) => ({
-    id: group.id,
-    label: group.label,
-    items: registryQuestions
-      .filter((entry) => entry.group === group.id && entry.kind === "indicator")
-      .map((entry) => ({ value: entry.id, label: entry.label })),
-  }))
-  .filter((group) => group.items.length > 0);
+export const questionGroups = groupQuestions(registryQuestions);
+export const statisticGroups = groupQuestions(
+  registryQuestions.filter((entry) => entry.kind === "indicator")
+);
 
 const includes = <T extends string>(
   list: readonly T[],
@@ -224,39 +214,25 @@ const connectState = (params: URLSearchParams, question: Question) => {
   } as const;
 };
 
-const pickFood = (raw: string | null, fallback: string) =>
-  raw && foods.includes(raw) ? raw : fallback;
-
-const pickQuestion = (raw: string | null, fallback: Question): Question =>
-  isQuestion(raw) ? raw : fallback;
-
-const pickMode = (raw: string | null): Mode =>
-  raw === "compare" || raw === "sql" || raw === "mcp" || raw === "about"
-    ? raw
-    : "map";
-
 export const initialFilters = (): Filters => {
   const params = new URLSearchParams(location.search);
-  const mode = pickMode(params.get("view"));
-  const mapQuestion = pickQuestion(params.get("question"), "food");
+  // The Worker reads links with the same function, so titles and cards match the page.
+  const shared = parseShareState(params);
+  const { province, food, x, y, xFood, yFood } = shared;
+  const mode = shared.view as Mode;
+  const mapQuestion = shared.question;
   const { tool, client } = connectState(params, mapQuestion);
   const question =
     mode === "mcp" && usesStatistic(tool) && mapQuestion === "food"
       ? "investment"
       : mapQuestion;
-  const food = pickFood(params.get("food"), "rice");
-  const province = safeProvince(params.get("province"), "3100");
   const rawCompare = params.get("compare");
   const defaultCompare = province === "7200" ? "3100" : "7200";
   const compareProvince =
     rawCompare === "none" ? "none" : safeProvince(rawCompare, defaultCompare);
-  const x = pickQuestion(params.get("x"), "investment");
-  const y = pickQuestion(params.get("y"), "layoffs");
-  const xFood = pickFood(params.get("xFood"), food);
-  const yFood = pickFood(params.get("yFood"), "rice");
   const scale = params.get("scale") === "log" ? "log" : "linear";
   const available = yearOptions({ mode, question, tool, x, y });
-  const fallbackYear = Number(params.get("year")) || 2025;
+  const fallbackYear = Number(params.get("year")) || defaultYear;
   const year =
     available.length > 0 ? nearestYear(available, fallbackYear) : fallbackYear;
   return {

@@ -28,7 +28,7 @@ import {
   exportQuestion,
   exportSqlResult,
 } from "./export.mjs";
-import { describePage, renderCardSvg, rewriteHtml } from "./meta.mjs";
+import { describePage, parseShareState, renderCardSvg, rewriteHtml } from "./meta.mjs";
 
 const allowed = { REQUESTS: { limit: async () => ({ success: true }) } };
 const send = (path, init, env = allowed) =>
@@ -607,10 +607,13 @@ test("Property: recover.js caps reloads at 3 per 60s and survives storage faults
 
 test("Property: SQL CSV export preserves duplicate columns and special chars; dossier deduplicates aliases", () => {
   const rand = mulberry32(5555);
+  const big = exportSqlResult({ sql: "x", columns: ["n"], rows: [[9007199254740993n]] });
+  assert.equal(JSON.parse(big.json).records[0].n, "9007199254740993");
+  assert.equal(big.csv, "n\n9007199254740993\n");
   const cells = [null, "", "plain", "a,b", 'say "hi"', "line1\nline2", "123", 0, -42.5, "a\rb"];
   for (let i = 0; i < 80; i++) {
     const ncols = 2 + Math.floor(rand() * 4);
-    const columns = Array.from({ length: ncols }, () => (rand() < 0.5 ? "dup" : `c${Math.floor(rand() * 2)}`));
+    const columns = Array.from({ length: ncols }, () => (rand() < 0.5 ? "dup" : `dup_${Math.floor(rand() * 3)}`));
     const nrows = Math.floor(rand() * 6);
     const rows = Array.from({ length: nrows }, () =>
       Array.from({ length: ncols }, () => cells[Math.floor(rand() * cells.length)]),
@@ -625,6 +628,12 @@ test("Property: SQL CSV export preserves duplicate columns and special chars; do
         rows[r].map((v) => (v === null || v === undefined ? "" : String(v))),
       );
     }
+    const { columns: names, records } = JSON.parse(exp.json);
+    assert.equal(new Set(names).size, ncols);
+    assert.deepEqual(
+      records.map((record) => names.map((name) => record[name])),
+      rows,
+    );
   }
   for (const [code, name] of Object.entries(provinces)) {
     const same = exportDossier({ province: name, compareProvince: code, year: 2025 });
@@ -662,4 +671,93 @@ test("Property: answer() ranking and lower counts match O(N^2) oracle across all
       }
     }
   }
+});
+
+test("Property: rank_by_statistic cites every source behind its results", async () => {
+  for (const statistic of Object.keys(statistics))
+    for (const year of yearsFor(statistic)) {
+      const { result } = await rpc("tools/call", {
+        name: "rank_by_statistic",
+        arguments: { statistic, year },
+      });
+      const { sources = [], results } = result.structuredContent;
+      for (const item of answer({ question: statistic, province: "3100", year }).ranking) {
+        const cited = results.find((r) => r.code === item.code).sources ?? sources;
+        assert.deepEqual(cited, item.sources, `${statistic} ${year} ${item.code}`);
+      }
+    }
+});
+
+test("Property: shared links are stable, and the page, title and card agree on them", async () => {
+  globalThis.location = { search: "", href: "https://example.org/" };
+  const page = await import("./web/src/questions.ts");
+  const open = (url) => {
+    location.href = url;
+    location.search = new URL(url).search;
+    return page.initialFilters();
+  };
+  const rand = mulberry32(31337);
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  const values = {
+    view: ["compare", "sql", "mcp", "about", "map", "bad"],
+    question: [...questions, "bad", "__proto__"],
+    province: ["3100", "7200", "Bali", "jakarta", "9999", ""],
+    food: [...foods, "bad"],
+    year: ["2026", "2025", "2014", "1999", "abc", "", "2020.5"],
+    x: [...questions, "constructor"],
+    y: [...questions, "bad"],
+    xFood: foods,
+    yFood: [...foods, "bad"],
+    tool: [...page.tools, "bad"],
+    client: [...page.clients, "bad"],
+    compare: ["none", "3100", "7200", "bad"],
+    scale: ["log", "linear"],
+    sql: ["SELECT 1", "", "SELECT '&=+#\u00e9'"],
+  };
+  for (let i = 0; i < 5000; i++) {
+    const params = new URLSearchParams();
+    for (const [key, list] of Object.entries(values)) if (rand() < 0.5) params.set(key, pick(list));
+    const url = `https://example.org/?${params}`;
+    const filters = open(url);
+    const link = page.shareUrl(filters);
+    assert.equal(page.shareUrl(open(link)), link, url);
+    const available = page.yearOptions(filters);
+    assert.ok(available.length === 0 || available.includes(filters.year), url);
+    if (filters.mode !== "map" && filters.mode !== "compare") continue;
+    const { view, year, ...state } = parseShareState(new URL(url).searchParams);
+    assert.equal(view, filters.mode);
+    assert.ok(year === null || year === filters.year, url);
+    for (const key of Object.keys(state)) assert.equal(state[key], filters[key], `${key} ${url}`);
+  }
+});
+
+test("The real page has each tag that the Worker rewrites", () => {
+  const html = readFileSync(new URL("./web/index.html", import.meta.url), "utf8");
+  const meta = { title: "T1", description: "D1", canonicalUrl: "https://example.org/u1" };
+  const page = rewriteHtml(html, meta);
+  assert.deepEqual(["T1", "D1", "u1"].map((text) => page.split(text).length - 1), [2, 2, 1]);
+});
+
+test("Property: indicator_sources has every source of each indicator row", () => {
+  const tables = publicTables();
+  const known = new Set(tables.sources.map((s) => s.source_sha256));
+  const bySlot = Map.groupBy(
+    tables.indicator_sources,
+    (r) => `${r.indicator}:${r.year}:${r.province_code}`,
+  );
+  let several = 0;
+  let total = 0;
+  for (const row of tables.province_indicators) {
+    const { indicator: question, year, province_code: province } = row;
+    const { sources } = answer({ question, year, province }).selected;
+    const linked = (bySlot.get(`${question}:${year}:${province}`) ?? []).map((r) => r.source_sha256);
+    assert.deepEqual(linked, sources.map((s) => s.sha256));
+    assert.equal(new Set(linked).size, linked.length);
+    assert.ok(linked.every((sha) => known.has(sha)));
+    assert.equal(row.source_sha256, linked[0] ?? null);
+    several += linked.length > 1;
+    total += linked.length;
+  }
+  assert.ok(several > 1000);
+  assert.equal(tables.indicator_sources.length, total);
 });

@@ -25,6 +25,8 @@ const compact = new Intl.NumberFormat("en-US", {
 });
 
 const foodLabel = (food) => `${food[0].toUpperCase()}${food.slice(1)} per monthly wage (kg)`;
+const axisLabel = (question, food) =>
+  question === "food" ? foodLabel(food) : questionById[question].label;
 
 export function formatDollars(value) {
   if (value >= 999_500_000) return `$${oneDecimal.format(value / 1e9)}B`;
@@ -49,79 +51,46 @@ export function formatTonnes(value) {
   return whole.format(value);
 }
 
-export function formatFigure(question, value) {
-  const kind = questionById[question]?.valueFormat ?? "whole";
-  switch (kind) {
-    case "kg":
-    case "one_decimal":
-      return oneDecimal.format(value);
-    case "two_decimals":
-      return twoDecimals.format(value);
-    case "percent":
-      return `${oneDecimal.format(value)}%`;
-    case "usd":
-      return formatDollars(value);
-    case "idr_trillion":
-      return formatRupiahTrillion(value);
-    case "idr_million":
-      return formatRupiahMillion(value);
-    case "tonnes":
-      return formatTonnes(value);
-    default:
-      return whole.format(value);
-  }
-}
+const figures = {
+  kg: oneDecimal.format,
+  one_decimal: oneDecimal.format,
+  two_decimals: twoDecimals.format,
+  percent: (value) => `${oneDecimal.format(value)}%`,
+  usd: formatDollars,
+  idr_trillion: formatRupiahTrillion,
+  idr_million: formatRupiahMillion,
+  tonnes: formatTonnes,
+};
+const units = { kg: " kg", hectares: " ha", loans: " home loans", workers: " workers", tonnes: " t" };
+
+export const formatFigure = (question, value) =>
+  (figures[questionById[question]?.valueFormat] ?? whole.format)(value);
 
 export function formatShort(question, value) {
-  const kind = questionById[question]?.valueFormat ?? "whole";
-  switch (kind) {
+  switch (questionById[question]?.valueFormat) {
     case "usd":
       return `$${compact.format(value)}`;
     case "idr_trillion":
     case "idr_million":
       return `Rp ${compact.format(value)}`;
     case "percent":
-      return `${oneDecimal.format(value)}%`;
     case "two_decimals":
-      return twoDecimals.format(value);
+      return formatFigure(question, value);
     default:
       return compact.format(value);
   }
 }
 
-export function formatValue(question, value) {
-  if (value === null || value === undefined) return "No data";
-  const kind = questionById[question]?.valueFormat ?? "whole";
-  switch (kind) {
-    case "kg":
-      return `${oneDecimal.format(value)} kg`;
-    case "usd":
-      return formatDollars(value);
-    case "idr_trillion":
-      return formatRupiahTrillion(value);
-    case "idr_million":
-      return formatRupiahMillion(value);
-    case "hectares":
-      return `${whole.format(value)} ha`;
-    case "loans":
-      return `${whole.format(value)} home loans`;
-    case "workers":
-      return `${whole.format(value)} workers`;
-    case "percent":
-      return `${oneDecimal.format(value)}%`;
-    case "tonnes":
-      return `${formatTonnes(value)} t`;
-    case "two_decimals":
-      return twoDecimals.format(value);
-    case "one_decimal":
-      return oneDecimal.format(value);
-    default:
-      return whole.format(value);
-  }
-}
+export const formatValue = (question, value) =>
+  value === null || value === undefined
+    ? "No data"
+    : formatFigure(question, value) + (units[questionById[question]?.valueFormat] ?? "");
 
 export const sourceName = ({ label }) => label.replace(/ \(\d+\/\d+\)$/u, "");
 
+export const defaultYear = 2025;
+
+/** Use the latest year if the list does not have the requested one. */
 export const nearestYear = (list, raw) => {
   const n = Number(raw);
   return list.includes(n) ? n : (list.at(-1) ?? n);
@@ -160,71 +129,44 @@ export function parseShareState(searchParams) {
   const xFood = foods.includes(searchParams.get("xFood")) ? searchParams.get("xFood") : food;
   const yFood = foods.includes(searchParams.get("yFood")) ? searchParams.get("yFood") : "rice";
   const available = view === "compare" ? commonYears(x, y) : yearsFor(question);
-  const year = available.length > 0 ? nearestYear(available, searchParams.get("year")) : null;
+  const year =
+    available.length > 0
+      ? nearestYear(available, Number(searchParams.get("year")) || defaultYear)
+      : null;
   return { view, question, food, province, x, y, xFood, yFood, year };
 }
 
-export function describePage(url) {
-  const u = typeof url === "string" ? new URL(url) : url;
-  if (!u.search) {
-    return {
-      title: "Explore Indonesia by province - Almanak",
-      description: `Compare ${questions.length} official indicators across economy, labor, public finance, health, education, housing, and land in 34 Indonesian provinces, with links to official sources.`,
-      canonicalUrl: u.href,
-    };
-  }
-  const state = parseShareState(u.searchParams);
+const pages = {
+  about: {
+    title: "About Almanak",
+    description: "Almanak connects Indonesian company filings, official statistics, and government records.",
+  },
+  sql: {
+    title: "Query Indonesian data with SQL - Almanak",
+    description: "Run SQL queries on official Indonesian province data in your browser.",
+  },
+  mcp: {
+    title: "Connect MCP to your AI assistant - Almanak",
+    description: "Copy the setup command for your AI assistant and test the public Almanak MCP server.",
+  },
+};
+
+function describeState(state) {
+  if (state.view in pages) return pages[state.view];
   if (state.view === "compare") {
-    const xLabel = state.x === "food" ? foodLabel(state.xFood) : questionById[state.x].label;
-    const yLabel = state.y === "food" ? foodLabel(state.yFood) : questionById[state.y].label;
-    if (state.year === null) {
-      return {
-        title: `${xLabel} vs. ${yLabel} - Almanak`,
-        description: `Compare ${xLabel.toLowerCase()} and ${yLabel.toLowerCase()} across 34 Indonesian provinces, with links to the official sources.`,
-        canonicalUrl: u.href,
-      };
-    }
-    const cmp = compare({
-      x: state.x,
-      y: state.y,
-      xFood: state.xFood,
-      yFood: state.yFood,
-      year: state.year,
-    });
+    const xLabel = axisLabel(state.x, state.xFood);
+    const yLabel = axisLabel(state.y, state.yFood);
+    const inYear = state.year === null ? "" : ` (${state.year})`;
+    const where =
+      state.year === null
+        ? "across 34 Indonesian provinces"
+        : `in ${compare(state).complete} Indonesian provinces in ${state.year}`;
     return {
-      title: `${xLabel} vs. ${yLabel} (${cmp.year}) - Almanak`,
-      description: `Compare ${xLabel.toLowerCase()} and ${yLabel.toLowerCase()} in ${cmp.complete} Indonesian provinces in ${cmp.year}, with links to the official sources.`,
-      canonicalUrl: u.href,
+      title: `${xLabel} vs. ${yLabel}${inYear} - Almanak`,
+      description: `Compare ${xLabel.toLowerCase()} and ${yLabel.toLowerCase()} ${where}, with links to the official sources.`,
     };
   }
-  if (state.view === "about") {
-    return {
-      title: "About Almanak",
-      description: "Almanak connects Indonesian company filings, official statistics, and government records.",
-      canonicalUrl: u.href,
-    };
-  }
-  if (state.view === "sql") {
-    return {
-      title: "Query Indonesian data with SQL - Almanak",
-      description: "Run SQL queries on official Indonesian province data in your browser.",
-      canonicalUrl: u.href,
-    };
-  }
-  if (state.view === "mcp") {
-    return {
-      title: "Connect MCP to your AI assistant - Almanak",
-      description: "Copy the setup command for your AI assistant and test the public Almanak MCP server.",
-      canonicalUrl: u.href,
-    };
-  }
-  const { selected, ranking } = answer({
-    question: state.question,
-    province: state.province,
-    food: state.food,
-    year: state.year,
-  });
-  const formatted = formatValue(state.question, selected.value);
+  const { selected, ranking } = answer(state);
   const metricLabel =
     state.question === "food"
       ? `${state.food} per monthly minimum wage`
@@ -234,66 +176,61 @@ export function describePage(url) {
       ? `No figure for ${selected.year}`
       : `Rank #${selected.rank} of ${ranking.length} provinces in ${selected.year}`;
   return {
-    title: `${selected.province}: ${formatted} (${selected.year}) - Almanak`,
+    title: `${selected.province}: ${formatValue(state.question, selected.value)} (${selected.year}) - Almanak`,
     description: `${rankText} for ${metricLabel}. Source: ${uniqueSources(selected.sources)}.`,
-    canonicalUrl: u.href,
   };
 }
 
-export function rewriteHtml(html, meta) {
-  const title = escapeHtml(meta.title);
-  const desc = escapeHtml(meta.description);
-  const canonical = escapeHtml(meta.canonicalUrl);
-  return html
-    .replace(/<title>[^<]*<\/title>/, () => `<title>${title}</title>`)
-    .replace(
-      /<meta\s+name="description"\s+content="[^"]*"\s*\/>/,
-      () => `<meta name="description" content="${desc}" />`,
-    )
-    .replace(
-      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/>/,
-      () => `<meta property="og:title" content="${title}" />`,
-    )
-    .replace(
-      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/>/,
-      () => `<meta property="og:description" content="${desc}" />`,
-    )
-    .replace(
-      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/>/,
-      () => `<meta property="og:url" content="${canonical}" />`,
-    );
+export function describePage(url) {
+  const u = new URL(url);
+  const page = u.search
+    ? describeState(parseShareState(u.searchParams))
+    : {
+        title: "Explore Indonesia by province - Almanak",
+        description: `Compare ${questions.length} official indicators across economy, labor, public finance, health, education, housing, and land in 34 Indonesian provinces, with links to official sources.`,
+      };
+  return { ...page, canonicalUrl: u.href };
 }
+
+export function rewriteHtml(html, { title, description, canonicalUrl }) {
+  let page = html.replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(title)}</title>`);
+  for (const [key, value] of [
+    ['name="description"', description],
+    ['property="og:title"', title],
+    ['property="og:description"', description],
+    ['property="og:url"', canonicalUrl],
+  ])
+    page = page.replace(
+      new RegExp(`<meta\\s+${key}\\s+content="[^"]*"\\s*/>`),
+      () => `<meta ${key} content="${escapeHtml(value)}" />`,
+    );
+  return page;
+}
+
+const svgText = (x, y, size, fill, text, bold = false) =>
+  `<text x="${x}" y="${y}" font-family="Inter, system-ui, sans-serif" font-size="${size}"${bold ? ' font-weight="700"' : ""} fill="${fill}">${escapeHtml(text)}</text>`;
 
 const svgCard = (body, footer) => `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <rect width="1200" height="630" fill="#ffffff" />
   <rect x="64" y="64" width="28" height="28" rx="6" fill="#e84422" />
-  <text x="108" y="87" font-family="Inter, system-ui, sans-serif" font-size="26" font-weight="700" fill="#171717">Almanak</text>
+  ${svgText(108, 87, 26, "#171717", "Almanak", true)}
   ${body}
-  <text x="64" y="564" font-family="Inter, system-ui, sans-serif" font-size="20" fill="#737373">${escapeHtml(footer)}</text>
+  ${svgText(64, 564, 20, "#737373", footer)}
 </svg>`;
 
 export function renderCardSvg(url) {
-  const u = typeof url === "string" ? new URL(url) : url;
-  const state = parseShareState(u.searchParams);
+  const state = parseShareState(new URL(url).searchParams);
   if (state.view === "compare") {
-    const xLabel = state.x === "food" ? foodLabel(state.xFood) : questionById[state.x].label;
-    const yLabel = state.y === "food" ? foodLabel(state.yFood) : questionById[state.y].label;
-    if (state.year === null) {
+    const heading = `${svgText(64, 168, 40, "#171717", axisLabel(state.x, state.xFood), true)}
+  ${svgText(64, 218, 40, "#737373", `vs. ${axisLabel(state.y, state.yFood)}`, true)}
+  `;
+    if (state.year === null)
       return svgCard(
-        `<text x="64" y="168" font-family="Inter, system-ui, sans-serif" font-size="40" font-weight="700" fill="#171717">${escapeHtml(xLabel)}</text>
-  <text x="64" y="218" font-family="Inter, system-ui, sans-serif" font-size="40" font-weight="700" fill="#737373">vs. ${escapeHtml(yLabel)}</text>
-  <text x="64" y="280" font-family="Inter, system-ui, sans-serif" font-size="24" fill="#525252">No shared year between these statistics</text>`,
+        heading + svgText(64, 280, 24, "#525252", "No shared year between these statistics"),
         "almanak.farissaifuddin.com",
       );
-    }
-    const cmp = compare({
-      x: state.x,
-      y: state.y,
-      xFood: state.xFood,
-      yFood: state.yFood,
-      year: state.year,
-    });
+    const cmp = compare(state);
     const valid = cmp.points.filter((p) => p.x.value !== null && p.y.value !== null);
     const maxX = Math.max(...valid.map((p) => p.x.value), 1e-9);
     const maxY = Math.max(...valid.map((p) => p.y.value), 1e-9);
@@ -305,17 +242,14 @@ export function renderCardSvg(url) {
         return `<rect x="${(cx - (active ? 6 : 4)).toFixed(1)}" y="${(cy - (active ? 6 : 4)).toFixed(1)}" width="${active ? 12 : 8}" height="${active ? 12 : 8}" fill="${active ? "#e84422" : "#9aa3a9"}" />`;
       })
       .join("");
-    const focus = cmp.points.find((p) => p.code === state.province);
-    const focusSvg = focus
-      ? `<text x="64" y="366" font-family="Inter, system-ui, sans-serif" font-size="28" font-weight="700" fill="#171717">${escapeHtml(focus.province)}</text>
-  <text x="64" y="408" font-family="Inter, system-ui, sans-serif" font-size="24" fill="#525252">${escapeHtml(formatValue(state.x, focus.x.value))}</text>
-  <text x="64" y="442" font-family="Inter, system-ui, sans-serif" font-size="24" fill="#525252">${escapeHtml(formatValue(state.y, focus.y.value))}</text>`
-      : "";
+    const focus = /** @type {(typeof cmp.points)[number]} */ (
+      cmp.points.find((p) => p.code === state.province)
+    );
     return svgCard(
-      `<text x="64" y="168" font-family="Inter, system-ui, sans-serif" font-size="40" font-weight="700" fill="#171717">${escapeHtml(xLabel)}</text>
-  <text x="64" y="218" font-family="Inter, system-ui, sans-serif" font-size="40" font-weight="700" fill="#737373">vs. ${escapeHtml(yLabel)}</text>
-  <text x="64" y="280" font-family="Inter, system-ui, sans-serif" font-size="24" fill="#525252">${cmp.complete} provinces in ${cmp.year}</text>
-  ${focusSvg}
+      `${heading}${svgText(64, 280, 24, "#525252", `${cmp.complete} provinces in ${cmp.year}`)}
+  ${svgText(64, 366, 28, "#171717", focus.province, true)}
+  ${svgText(64, 408, 24, "#525252", formatValue(state.x, focus.x.value))}
+  ${svgText(64, 442, 24, "#525252", formatValue(state.y, focus.y.value))}
   <line x1="620" y1="480" x2="1120" y2="480" stroke="#e5e5e5" stroke-width="2" />
   <line x1="620" y1="150" x2="620" y2="480" stroke="#e5e5e5" stroke-width="2" />
   ${dots}`,
@@ -323,12 +257,7 @@ export function renderCardSvg(url) {
     );
   }
 
-  const { selected, ranking, trend } = answer({
-    question: state.question,
-    province: state.province,
-    food: state.food,
-    year: state.year,
-  });
+  const { selected, ranking, trend } = answer(state);
   const max = Math.max(...trend.map((t) => t.value ?? 0), 1e-9);
   const barWidth = Math.min(72, Math.floor(420 / trend.length) - 8);
   const bars = trend
@@ -349,10 +278,10 @@ export function renderCardSvg(url) {
       : `Rank #${selected.rank} of ${ranking.length} provinces in ${selected.year}`;
   const sourceLine = selected.sources[0] ? `Source: ${uniqueSources(selected.sources)}` : "";
   return svgCard(
-    `<text x="64" y="160" font-family="Inter, system-ui, sans-serif" font-size="26" fill="#737373">${escapeHtml(heading)}</text>
-  <text x="64" y="226" font-family="Inter, system-ui, sans-serif" font-size="44" font-weight="700" fill="#171717">${escapeHtml(selected.province)}</text>
-  <text x="64" y="340" font-family="Inter, system-ui, sans-serif" font-size="88" font-weight="700" fill="#171717">${escapeHtml(formatValue(state.question, selected.value))}</text>
-  <text x="64" y="396" font-family="Inter, system-ui, sans-serif" font-size="26" fill="#525252">${escapeHtml(rankLine)}</text>
+    `${svgText(64, 160, 26, "#737373", heading)}
+  ${svgText(64, 226, 44, "#171717", selected.province, true)}
+  ${svgText(64, 340, 88, "#171717", formatValue(state.question, selected.value), true)}
+  ${svgText(64, 396, 26, "#525252", rankLine)}
   <line x1="664" y1="448" x2="1132" y2="448" stroke="#e5e5e5" stroke-width="2" />
   ${bars}`,
     sourceLine,

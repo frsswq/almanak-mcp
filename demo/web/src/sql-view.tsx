@@ -91,6 +91,7 @@ const schemaSummary = [
   "provinces(province_code, province)",
   "food_purchasing_power(province_code, province, year, food, kg, monthly_wage_idr, mean_price_idr_per_kg, price_days, wage_source_sha256, price_source_sha256)",
   "province_indicators(province_code, province, year, indicator, value, unit, note, source_sha256)",
+  "indicator_sources(province_code, year, indicator, source_sha256)",
   "sources(source_sha256, label, format, url)",
   `Views: ${indicatorViews.map((item) => item.view).join(", ")}`,
 ];
@@ -106,8 +107,6 @@ const loadDatabase = (): Promise<SqliteDb> => {
       await import("@sqlite.org/sqlite-wasm");
     const sqlite3 = await sqlite3InitModule();
     const db = new sqlite3.oo1.DB(":memory:") as unknown as SqliteDb;
-    const tables = publicTables();
-
     db.exec({
       sql: `
         CREATE TABLE provinces (province_code TEXT PRIMARY KEY, province TEXT NOT NULL);
@@ -133,6 +132,13 @@ const loadDatabase = (): Promise<SqliteDb> => {
           note TEXT,
           source_sha256 TEXT
         );
+        CREATE TABLE indicator_sources (
+          province_code TEXT NOT NULL,
+          year INTEGER NOT NULL,
+          indicator TEXT NOT NULL,
+          source_sha256 TEXT NOT NULL,
+          PRIMARY KEY (indicator, year, province_code, source_sha256)
+        ) WITHOUT ROWID;
         CREATE TABLE sources (
           source_sha256 TEXT PRIMARY KEY,
           label TEXT NOT NULL,
@@ -142,55 +148,16 @@ const loadDatabase = (): Promise<SqliteDb> => {
       `,
     });
 
-    const insert = <T,>(
-      sql: string,
-      rows: T[],
-      pick: (row: T) => CellValue[]
-    ) => {
-      for (const row of rows) {
-        db.exec({ sql, bind: pick(row) });
-      }
-    };
     db.exec({ sql: "BEGIN;" });
-    insert("INSERT INTO provinces VALUES (?, ?);", tables.provinces, (row) => [
-      row.province_code,
-      row.province,
-    ]);
-    insert(
-      "INSERT INTO food_purchasing_power VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-      tables.food_purchasing_power,
-      (row) => [
-        row.province_code,
-        row.province,
-        row.year,
-        row.food,
-        row.kg,
-        row.monthly_wage_idr,
-        row.mean_price_idr_per_kg,
-        row.price_days,
-        row.wage_source_sha256,
-        row.price_source_sha256,
-      ]
-    );
-    insert(
-      "INSERT INTO province_indicators VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
-      tables.province_indicators,
-      (row) => [
-        row.province_code,
-        row.province,
-        row.year,
-        row.indicator,
-        row.value,
-        row.unit,
-        row.note,
-        row.source_sha256,
-      ]
-    );
-    insert(
-      "INSERT INTO sources VALUES (?, ?, ?, ?);",
-      tables.sources,
-      (row) => [row.source_sha256, row.label, row.format, row.url]
-    );
+    // One JSON parameter for each table is faster than one statement for each row.
+    for (const [table, rows] of Object.entries(publicTables())) {
+      const columns = Object.keys(rows[0]);
+      const values = columns.map((column) => `value ->> '${column}'`);
+      db.exec({
+        sql: `INSERT INTO ${table} (${columns}) SELECT ${values} FROM json_each(?);`,
+        bind: [JSON.stringify(rows)],
+      });
+    }
     const viewSql = indicatorViews
       .map(
         ({ id, view }) =>
@@ -208,6 +175,10 @@ const loadDatabase = (): Promise<SqliteDb> => {
     });
     return db;
   })();
+  // A failed download must not stop the next try.
+  dbPromise.catch(() => {
+    dbPromise = null;
+  });
   return dbPromise;
 };
 
@@ -410,8 +381,8 @@ const SqlView = ({
             <table className="data-table">
               <thead>
                 <tr>
-                  {result.columns.map((col) => (
-                    <th key={col} className="font-mono text-xs">
+                  {result.columns.map((col, index) => (
+                    <th key={index} className="font-mono text-xs">
                       {col}
                     </th>
                   ))}
