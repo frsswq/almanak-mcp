@@ -559,13 +559,14 @@ dd {
     pointer-events: none;
   }
   .map[data-zoomed="true"] ~ .legend {
-    color: var(--foreground);
-    pointer-events: none;
+    top: auto;
+    bottom: 0;
+    height: 2rem;
   }
   .figure {
     font-size: clamp(2.75rem, 8vh, 4rem);
   }
-  /* The zoomed map fills its frame, so the answer moves to one row below it. */
+  /* The zoomed map fills its frame, so the answer and the legend move below it. */
   .map[data-zoomed="true"] ~ .answer {
     position: static;
     display: flex;
@@ -573,6 +574,7 @@ dd {
     column-gap: 0.75rem;
     align-items: baseline;
     margin-top: 0.75rem;
+    padding-right: 20rem;
     pointer-events: auto;
   }
   .map[data-zoomed="true"] ~ .answer .figure {
