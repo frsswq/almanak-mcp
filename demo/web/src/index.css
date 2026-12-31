@@ -59,6 +59,12 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
+  --map-1: #f4dccf;
+  --map-2: #f2c3ae;
+  --map-3: #ee9a7b;
+  --map-4: #e96a47;
+  --map-5: #c93a18;
+  --map-none: #e3e5e7;
   --chart-1: #e84422;
   --chart-2: #bdc5ca;
   --chart-3: #a93218;
@@ -80,223 +86,300 @@
     @apply font-sans;
   }
 }
-.controls {
-  position: relative;
-}
-.controls [data-slot="field-group"] {
-  display: grid;
-  grid-template-columns: minmax(13rem, 2fr) minmax(7rem, 1fr) minmax(10rem, 1fr);
-  gap: 0.75rem;
-}
-.controls [data-slot="field"]:last-child {
-  padding-right: 3.25rem;
-}
-.controls [role="combobox"] {
-  height: 2.5rem;
-}
-.controls > button {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 2.5rem;
-  height: 2.5rem;
-}
-main {
-  display: grid;
-  gap: 1.5rem;
-  padding-block: 1.5rem;
-  font-variant-numeric: tabular-nums;
-}
-.trend,
-.ranking {
+.page {
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  width: min(100%, max(72rem, 128vh));
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding-inline: 1rem;
+  font-variant-numeric: tabular-nums;
 }
-.ranking {
+.tabs {
+  display: flex;
+  gap: 1.375rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.tabs button {
+  padding-block: 0.625rem;
+  font-size: 0.9375rem;
+  color: var(--muted-foreground);
+}
+.tabs [aria-pressed="true"] {
+  color: var(--foreground);
+  box-shadow: inset 0 -2px var(--foreground);
+}
+main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-height: 0;
+  padding-block: 1.25rem;
+}
+.top {
+  display: grid;
+  gap: 1rem;
+}
+h1 {
+  font-size: 1.5rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.controls {
+  display: flex;
   gap: 0.5rem;
 }
-.ranks {
+.controls [data-slot="field"] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.controls [role="combobox"] {
+  width: 100%;
+  height: 2.25rem;
+}
+.stage {
   position: relative;
-  max-height: 20.625rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.map {
+  width: 100%;
+  height: auto;
+  margin-block: 2rem 1rem;
+}
+.map a {
+  cursor: pointer;
+  outline: none;
+}
+.map path {
+  stroke: var(--background);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.map [aria-current="true"][data-small="false"] path {
+  stroke: var(--foreground);
+  stroke-width: 1.5px;
+}
+.ring {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.tip {
+  fill: var(--foreground);
+  stroke: var(--background);
+  stroke-width: 10px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 30px;
+  font-weight: 500;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.legend {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.legend i {
+  width: 1.5rem;
+  height: 0.625rem;
+}
+.legend > i {
+  background: var(--map-none);
+}
+.shades {
+  display: flex;
+}
+.shades i:nth-child(1) {
+  background: var(--map-1);
+}
+.shades i:nth-child(2) {
+  background: var(--map-2);
+}
+.shades i:nth-child(3) {
+  background: var(--map-3);
+}
+.shades i:nth-child(4) {
+  background: var(--map-4);
+}
+.shades i:nth-child(5) {
+  background: var(--map-5);
+}
+.figure {
+  margin-block: 0.125rem;
+  font-size: 3rem;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+}
+.bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
 }
 .plot {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  margin-top: 3.25rem;
+  display: flex;
+  gap: 0.25rem;
+  height: 9rem;
 }
 .plot button {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: end;
-  gap: 0.6rem;
-  height: clamp(9rem, 15vw, 11.5rem);
-  font-size: clamp(0.68rem, 2.8vw, 0.8125rem);
+  gap: 0.25rem;
+  min-width: 0;
+  max-width: 6rem;
+  font-size: 0.75rem;
   line-height: 1.25rem;
   color: var(--muted-foreground);
 }
-.bar {
-  height: calc((100% - 1.85rem) * var(--length));
-  width: 68%;
-  display: flex;
-  justify-content: center;
-  background: var(--chart-2);
+.amount {
   color: var(--foreground);
+  white-space: nowrap;
 }
-.bar span {
-  transform: translateY(-1.65rem);
+.plot [aria-pressed="false"] .amount {
+  visibility: hidden;
+}
+.bar {
+  width: 100%;
+  height: max(1px, calc((100% - 3rem) * var(--length)));
+  background: var(--chart-2);
 }
 .plot [aria-pressed="true"] .bar {
   background: var(--chart-1);
 }
 .plot [aria-pressed="true"],
-.plot [aria-pressed="true"] .bar,
-.rank[aria-pressed="true"] {
+.plot [aria-pressed="true"] .amount {
   color: var(--chart-3);
 }
+.sources {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: start;
+}
+.sources dl {
+  display: flex;
+  gap: 2rem;
+}
 dt {
+  font-size: 0.8125rem;
   color: var(--muted-foreground);
-  font-size: 0.875rem;
 }
 dd {
-  display: grid;
-  gap: 0.25rem;
-  font-size: 1.25rem;
   font-weight: 500;
   white-space: nowrap;
 }
 .source {
   display: flex;
-  width: fit-content;
   gap: 0.25rem;
   align-items: center;
+  width: fit-content;
   min-height: 1.75rem;
-  font-weight: 400;
   font-size: 0.8125rem;
+  font-weight: 400;
   text-decoration: underline;
-  text-underline-offset: 0.25rem;
   text-decoration-color: var(--input);
+  text-underline-offset: 0.25rem;
 }
-.rank {
-  display: grid;
-  grid-template-columns: 1.25rem minmax(0, 1fr) auto 0.875rem;
-  gap: 0.5rem;
-  align-items: center;
-  width: 100%;
-  min-height: 2.75rem;
-  padding-inline: 0.25rem 0.5rem;
-  text-align: left;
-  font-size: 0.9375rem;
-  white-space: nowrap;
-}
-.rank[aria-pressed="true"] {
-  background: color-mix(in oklab, var(--chart-1) 7%, var(--background));
-}
-.rank[aria-pressed="false"] svg {
-  color: var(--muted-foreground);
-}
-@media (width >= 40rem) {
-  .ranks {
-    display: grid;
-    grid-template-rows: repeat(17, minmax(1.375rem, 2.25rem));
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    column-gap: 1rem;
-    max-height: none;
-    overflow: visible;
+@media (width >= 48rem) {
+  .page {
+    padding-inline: 1.75rem;
   }
-  .rank {
-    min-height: 0;
-    font-size: 0.875rem;
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  h1 {
+    font-size: 1.75rem;
+  }
+  .controls {
+    flex: none;
+  }
+  .controls [role="combobox"] {
+    width: 13rem;
+  }
+  .controls [data-slot="field"]:not(:nth-last-child(2)) {
+    flex: none;
+  }
+  .controls [data-slot="field"]:not(:nth-last-child(2)) [role="combobox"] {
+    width: 7.5rem;
+  }
+  .plot button {
+    font-size: 0.8125rem;
+  }
+  .plot [aria-pressed="false"] .amount {
+    visibility: visible;
   }
 }
 @media (width >= 64rem) {
-  main {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-    column-gap: 2rem;
+  .map {
+    margin: 0;
   }
-  h1 {
-    grid-column: 1 / -1;
+  .answer {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    pointer-events: none;
   }
-  .ranking {
-    grid-area: 2 / 2 / span 2;
+  .figure {
+    font-size: clamp(2.75rem, 8vh, 4rem);
   }
-}
-@media (width >= 80rem) {
-  main {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 3.5rem;
+  .bottom {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3rem;
+    align-items: end;
+  }
+  .plot {
+    gap: 0.5rem;
+    height: clamp(6.5rem, 18vh, 12rem);
   }
 }
 @media (width >= 64rem) and (height >= 37rem) {
   .page {
-    display: flex;
-    flex-direction: column;
     height: 100dvh;
   }
   main {
+    gap: clamp(0.5rem, 2vh, 1.5rem);
+    padding-block: clamp(0.75rem, 2.5vh, 1.75rem);
+  }
+  .stage {
     flex: 1;
-    grid-template-rows: auto auto minmax(0, 1fr);
-    row-gap: clamp(0.75rem, 2.5vh, 1.75rem);
-    min-height: 0;
-    padding-block: clamp(0.25rem, 2vh, 1.75rem) 0;
   }
-  .plot {
-    flex: 1;
-    min-height: 0;
-    max-height: 24rem;
-    margin-top: clamp(2rem, 5vh, 3.25rem);
-  }
-  .plot button {
-    height: auto;
-  }
-  .ranks {
+  .map {
     flex: 1;
     min-height: 0;
   }
 }
 @media (hover: hover) and (pointer: fine) {
+  .map a:hover path {
+    stroke: var(--foreground);
+  }
+  .tabs button:hover {
+    color: var(--foreground);
+  }
   .plot [aria-pressed="false"]:hover .bar {
     background: var(--muted-foreground);
   }
-  .rank[aria-pressed="false"]:hover {
-    background: var(--muted);
-  }
   .source:hover {
     text-decoration-color: currentColor;
-  }
-}
-@media (width < 40rem) {
-  .controls [data-slot="field-group"] {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .controls [data-slot="field-group"] > :first-child {
-    grid-column: 1/-1;
-  }
-  .bar {
-    width: 76%;
-  }
-  dt,
-  .source {
-    font-size: 0.75rem;
-  }
-  dd {
-    font-size: 1.0625rem;
-  }
-}
-@media (width < 23rem) {
-  .source {
-    white-space: normal;
-  }
-  .source svg {
-    display: none;
-  }
-  header nav a:first-child {
-    font-size: 1rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {

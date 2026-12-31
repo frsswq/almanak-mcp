@@ -1,10 +1,28 @@
-import { explore, foods, years, provinces, method, InputError } from "./model.mjs";
+import {
+  answer,
+  explore,
+  foods,
+  years,
+  provinces,
+  method,
+  statistics,
+  yearsFor,
+  InputError,
+} from "./model.mjs";
 
 const protocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const selection = {
   food: { type: "string", enum: foods },
   year: { type: "integer", enum: years },
 };
+const statistic = {
+  type: "string",
+  enum: Object.keys(statistics),
+  description: Object.entries(statistics)
+    .map(([id, s]) => `${id}: ${s.title} in ${s.unit}, ${yearsFor(id)[0]}-${yearsFor(id).at(-1)}.`)
+    .join(" "),
+};
+const anyYear = { type: "integer", minimum: 2014, maximum: 2025 };
 function tool(name, description, properties) {
   return {
     name,
@@ -26,7 +44,7 @@ function tool(name, description, properties) {
 const tools = [
   tool(
     "list_provinces",
-    "List the 34 Indonesian provinces, foods and years covered by this sample.",
+    "List the 34 Indonesian provinces, foods, statistics and years covered by this sample.",
     {},
   ),
   tool(
@@ -41,6 +59,20 @@ const tools = [
     "rank_provinces",
     "Rank the ten provinces where one monthly minimum wage buys the most of a food. Includes official sources.",
     selection,
+  ),
+  tool(
+    "province_statistic",
+    "Get foreign investment, burned area or layoffs for one province, with its rank and yearly trend. Cite the source. A null value means that the source has no figure.",
+    {
+      statistic,
+      province: { type: "string", description: "Province name or four-digit BPS code" },
+      year: anyYear,
+    },
+  ),
+  tool(
+    "rank_by_statistic",
+    "Rank all provinces by foreign investment, burned area or layoffs in one year. Cite the source.",
+    { statistic, year: anyYear },
   ),
 ];
 
@@ -62,11 +94,49 @@ function run(spec, args) {
     !spec.inputSchema.required.every((key) => Object.hasOwn(args, key))
   )
     throw new InputError("Check the tool arguments.");
-  if (spec.name === "list_provinces") return { provinces, foods, years, method };
+  if (spec.name === "list_provinces")
+    return {
+      provinces,
+      foods,
+      years,
+      method,
+      statistics: Object.fromEntries(
+        Object.entries(statistics).map(([id, s]) => [id, { ...s, years: yearsFor(id) }]),
+      ),
+    };
+  if (Object.hasOwn(args, "statistic")) return describe(spec.name, args);
   const { selected, trend, ranking } = report({ province: "3100", ...args });
   if (spec.name === "rank_provinces")
     return { method, coverage: ranking.length, results: ranking.slice(0, 10) };
   return { method, selected, trend };
+}
+
+function describe(name, { statistic: id, province = "3100", year }) {
+  if (!Object.hasOwn(statistics, id))
+    throw new InputError("Use investment, fires or layoffs.");
+  const { title, unit, method } = statistics[id];
+  const { selected, trend, ranking } = answer({ question: id, province, year });
+  const about = { title, unit, method, coverage: ranking.length };
+  if (name === "province_statistic") {
+    const { lower: _, ...point } = selected;
+    return {
+      ...about,
+      selected: point,
+      trend: trend.map(({ year, value, note }) => ({ year, value, note })),
+    };
+  }
+  return {
+    ...about,
+    year,
+    source: ranking[0].sources[0],
+    results: ranking.map(({ rank, code, province, value, note }) => ({
+      rank,
+      code,
+      province,
+      value,
+      note,
+    })),
+  };
 }
 
 const object = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -126,9 +196,9 @@ async function rpc(request) {
           ? params.protocolVersion
           : protocolVersions[0],
         capabilities: { tools: {} },
-        serverInfo: { name: "almanak-explorer", version: "1.0.0" },
+        serverInfo: { name: "almanak-explorer", version: "1.1.0" },
         instructions:
-          "This sample covers 34 provinces in 2018-2025. Distinguish purchasing power from actual spending. Cite both official sources.",
+          "This sample covers 34 Indonesian provinces: minimum wages and food prices in 2018-2025, foreign investment and burned area in 2014-2025, and layoffs in 2023-2025. Distinguish purchasing power from actual spending. Cite the official sources.",
       });
     case "ping":
       return ok({});

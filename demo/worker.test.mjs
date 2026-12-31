@@ -1,7 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "./worker.mjs";
-import { foods, provinces, years, explore } from "./model.mjs";
+import indicators from "./indicators.json" with { type: "json" };
+import map from "./map.json" with { type: "json" };
+import {
+  answer,
+  explore,
+  foods,
+  provinces,
+  questions,
+  statistics,
+  years,
+  yearsFor,
+} from "./model.mjs";
 
 const allowed = { REQUESTS: { limit: async () => ({ success: true }) } };
 const send = (path, init, env = allowed) =>
@@ -54,7 +65,13 @@ test("MCP and the browser give the same Jakarta result", async () => {
   const tools = (await rpc("tools/list")).result.tools;
   assert.deepEqual(
     tools.map((t) => t.name),
-    ["list_provinces", "purchasing_power", "rank_provinces"],
+    [
+      "list_provinces",
+      "purchasing_power",
+      "rank_provinces",
+      "province_statistic",
+      "rank_by_statistic",
+    ],
   );
   const result = await rpc("tools/call", { name: "purchasing_power", arguments: args });
   assert.deepEqual(result.result.structuredContent.selected, web.selected);
@@ -65,6 +82,68 @@ test("MCP and the browser give the same Jakarta result", async () => {
   });
   assert.equal(rank.result.structuredContent.results.length, 10);
   assert.equal(rank.result.structuredContent.results[0].code, "3100");
+});
+
+test("Every question gives consistent ranks, trends and official sources", () => {
+  assert.deepEqual(Object.keys(map.provinces).sort(), Object.keys(provinces).sort());
+  for (const question of questions)
+    for (const year of yearsFor(question)) {
+      const { ranking } = answer({ question, province: "3100", year });
+      for (const province of Object.keys(provinces)) {
+        const { selected, trend } = answer({ question, province, year });
+        assert.equal(selected.value, trend.find((t) => t.year === year).value);
+        assert.equal(trend.length, yearsFor(question).length);
+        if (selected.value === null) {
+          assert.ok(selected.note && !ranking.some((p) => p.code === province));
+          continue;
+        }
+        assert.equal(selected.rank, 1 + ranking.filter((p) => p.value > selected.value).length);
+        if (question === "food")
+          assert.equal(selected.value, explore({ food: "rice", year, province }).selected.kg);
+        for (const src of selected.sources) {
+          assert.match(src.sha256, /^[a-f0-9]{64}$/);
+          assert.match(
+            src.url,
+            /^https:\/\/(www\.bi\.go\.id|satudata\.kemnaker\.go\.id|data\.bkpm\.go\.id|opsroom\.sipongidata\.my\.id)\//,
+          );
+        }
+      }
+    }
+});
+
+test("National totals match the source tables", () => {
+  const total = (id, year) =>
+    Object.values(indicators[id].series).reduce((sum, row) => sum + (row[year] ?? 0), 0);
+  assert.deepEqual([2023, 2024, 2025].map((y) => total("layoffs", y)), [64855, 77965, 105638]);
+  assert.equal((total("investment", 2025) / 1e9).toFixed(2), "56.30");
+  assert.equal(Math.round(total("fires", 2019)), 1649258);
+});
+
+test("MCP answers the other questions and reports missing figures", async () => {
+  const call = async (name, args) =>
+    (await rpc("tools/call", { name, arguments: args })).result;
+  const one = await call("province_statistic", {
+    statistic: "investment",
+    province: "Sulawesi Tengah",
+    year: 2025,
+  });
+  assert.equal(one.structuredContent.selected.rank, 2);
+  assert.equal(one.structuredContent.trend.length, yearsFor("investment").length);
+  const missing = await call("province_statistic", {
+    statistic: "layoffs",
+    province: "Papua",
+    year: 2024,
+  });
+  assert.equal(missing.structuredContent.selected.value, null);
+  assert.ok(missing.structuredContent.selected.note);
+  for (const statistic of Object.keys(statistics)) {
+    const { results, coverage } = (await call("rank_by_statistic", { statistic, year: 2024 }))
+      .structuredContent;
+    assert.equal(results.length, coverage);
+    assert.equal(results[0].rank, 1);
+  }
+  assert.equal((await call("rank_by_statistic", { statistic: "layoffs", year: 2020 })).isError, true);
+  assert.equal((await call("rank_by_statistic", { statistic: "food", year: 2024 })).isError, true);
 });
 
 test("Reject unsupported tools, bad inputs, invalid origins, large requests and excess traffic", async () => {

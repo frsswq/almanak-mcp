@@ -9,9 +9,14 @@ Your assistant can inspect tables, run read-only SQL, search document pages, tra
 
 ## Try the public demo
 
-[How much rice could a monthly minimum wage buy in Jakarta?](https://almanak.farissaifuddin.com/?province=3100&food=rice&year=2025)
-Change the province, food, or year to compare results across Indonesia.
-Each result links to the Ministry of Manpower wage workbook and Bank Indonesia price records.
+[Open the map of Indonesia](https://almanak.farissaifuddin.com/) to compare 34 provinces on four questions:
+
+- [How much food does a monthly minimum wage buy?](https://almanak.farissaifuddin.com/?question=food&province=3100&food=rice&year=2025)
+- [Which provinces attract foreign investment?](https://almanak.farissaifuddin.com/?question=investment&province=7200&year=2025)
+- [Where do forest and land fires burn the most?](https://almanak.farissaifuddin.com/?question=fires&province=6200&year=2015)
+- [Where do the most workers lose their jobs?](https://almanak.farissaifuddin.com/?question=layoffs&province=3200&year=2025)
+
+Each result links to its official source.
 You can use the website without an account or installation.
 
 To ask an AI assistant, add `https://almanak.farissaifuddin.com/mcp` as a Streamable HTTP server.
@@ -24,7 +29,7 @@ codex mcp add almanak-explorer --url https://almanak.farissaifuddin.com/mcp
 > How many kilograms of rice could one monthly minimum wage buy in Jakarta and Bali in 2025?
 > Compare the two provinces and cite both sources.
 
-The public server has three tools for a fixed sample.
+The public server has five tools for a fixed sample.
 [See the calculation and the MCP tools](docs/demo.md).
 For SQL queries, document search, or exports, use the local server below.
 

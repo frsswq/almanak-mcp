@@ -11,7 +11,7 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          groups: [{ name: "snapshot", test: /snapshot\.json$/u }],
+          groups: [{ name: "data", test: /demo\/\w+\.json$/u }],
         },
       },
     },

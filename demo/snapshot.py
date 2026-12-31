@@ -67,8 +67,82 @@ def build(root: Path) -> dict:
     return result
 
 
-if __name__ == "__main__":
-    data = build(Path(sys.argv[1]))
-    Path(__file__).with_name("snapshot.json").write_text(
+INDICATORS = {
+    "investment": (
+        "domains/bkpm_investment/realization_province_annual",
+        """SELECT region_id, year, total_investasi_usd AS value, source_sha256,
+                  quarters_reported < 4 AS partial
+           FROM facts WHERE status_penanaman_modal = 'PMA'""",
+        range(2014, 2026),
+        "data.bkpm.go.id",
+        0,
+    ),
+    "fires": (
+        "domains/sipongi_fires/burned_area_province",
+        """SELECT region_id, year, burned_area_ha AS value, source_sha256, false AS partial
+           FROM facts""",
+        range(2014, 2026),
+        "opsroom.sipongidata.my.id",
+        2,
+    ),
+    "layoffs": (
+        "domains/kemnaker_labor/phk_layoffs",
+        """SELECT region_id, year, layoffs_ytd AS value, source_sha256, false AS partial
+           FROM facts WHERE month = 12""",
+        range(2023, 2026),
+        "satudata.kemnaker.go.id",
+        0,
+    ),
+}
+
+
+def build_indicators(root: Path, regions: dict) -> dict:
+    """Total each statistic by year, with provinces created in 2022 in their original province."""
+    con = duckdb.connect(config={"threads": 1})
+    con.read_parquet(str(root / "dimensions/dim_region_bps.parquet")).create_view("regions")
+    con.read_parquet(str(root / "manifests/source_manifest.parquet")).create_view("sources")
+    result = {}
+    for name, (table, facts, years, host, digits) in INDICATORS.items():
+        con.read_parquet(str(root / f"{table}.parquet")).create_view("facts", replace=True)
+        rows = con.execute(
+            f"""
+            SELECT CASE WHEN NOT r.is_post_2022_papua THEN f.region_id
+                        WHEN f.region_id = '9200' THEN '9100' ELSE '9400' END AS code,
+                   f.year, sum(f.value), bool_or(f.partial), count(*) FILTER (
+                     WHERE f.value IS NULL OR f.value < 0 OR r.region_id IS NULL),
+                   count(DISTINCT f.source_sha256), any_value(f.source_sha256),
+                   any_value(m.source_origin)
+            FROM ({facts}) f LEFT JOIN regions r USING (region_id)
+            LEFT JOIN sources m USING (source_sha256)
+            WHERE f.year IN (SELECT unnest(?)) GROUP BY 1, 2 ORDER BY 1, 2
+            """,
+            [list(years)],
+        ).fetchall()
+        sources, partial = {}, []
+        series = {code: {year: None for year in years} for code in sorted(regions)}
+        for code, year, value, is_partial, invalid, files, sha, url in rows:
+            u = urlsplit(url or "")
+            if invalid or files != 1 or u.scheme != "https" or u.netloc != host:
+                raise ValueError(f"Check {name} for {code}/{year}")
+            if sources.setdefault(year, [sha, url]) != [sha, url]:
+                raise ValueError(f"Inconsistent {name} source in {year}")
+            series[code][year] = round(float(value), digits) if digits else round(value)
+            if is_partial:
+                partial.append([code, year])
+        if set(sources) != set(years) or set(series) != set(regions):
+            raise ValueError(f"Incomplete {name} data")
+        result[name] = {"sources": sources, "series": series, "partial": partial}
+    return result
+
+
+def write(name: str, data: dict) -> None:
+    Path(__file__).with_name(name).write_text(
         json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8"
     )
+
+
+if __name__ == "__main__":
+    curated = Path(sys.argv[1])
+    snapshot = build(curated)
+    write("snapshot.json", snapshot)
+    write("indicators.json", build_indicators(curated, snapshot["regions"]))

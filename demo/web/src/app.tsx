@@ -1,5 +1,5 @@
-import { ArrowUpRight, Check, ChevronRight, Copy, Link2 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { ArrowUpRight, Check, Copy, Link2 } from "lucide-react";
+import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -10,7 +10,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -20,7 +20,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { explore, foods, provinces, region, years } from "../../model.mjs";
+import { answer, foods, provinces, region, yearsFor } from "../../model.mjs";
+import { ProvinceMap } from "./province-map";
+import type { Question, Result, Source } from "./questions";
+import { isQuestion, rupiah, tabs, views } from "./questions";
 
 const repository = "https://github.com/frsswq/almanak-mcp";
 const endpoint = `${location.origin}/mcp`;
@@ -31,25 +34,12 @@ const foodOptions = foods.map((value) => ({
   value,
   label: value.charAt(0).toUpperCase() + value.slice(1),
 }));
-const yearOptions = years
-  .toReversed()
-  .map((y) => ({ value: String(y), label: String(y) }));
-const amount = new Intl.NumberFormat("en-US", {
-  maximumFractionDigits: 1,
-  minimumFractionDigits: 1,
-});
-const rupiah = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "IDR",
-  currencyDisplay: "narrowSymbol",
-  maximumFractionDigits: 0,
-});
 interface Filters {
+  question: Question;
   province: string;
   food: string;
   year: number;
 }
-type Result = ReturnType<typeof explore>;
 declare module "react" {
   interface CSSProperties {
     "--length"?: string;
@@ -57,10 +47,16 @@ declare module "react" {
 }
 type Change = (next: Partial<Filters>) => void;
 
+const nearestYear = (question: Question, year: number) => {
+  const years = yearsFor(question);
+  return years.includes(year) ? year : (years.at(-1) ?? year);
+};
+
 const initialFilters = (): Filters => {
   const params = new URLSearchParams(location.search);
+  const requested = params.get("question");
+  const question = isQuestion(requested) ? requested : "food";
   const food = params.get("food") ?? "rice";
-  const year = Number(params.get("year"));
   let province = "3100";
   try {
     province = region(params.get("province") ?? province);
@@ -68,18 +64,20 @@ const initialFilters = (): Filters => {
     province = "3100";
   }
   return {
+    question,
     province,
     food: foods.includes(food) ? food : "rice",
-    year: years.includes(year) ? year : 2025,
+    year: nearestYear(question, Number(params.get("year"))),
   };
 };
 
-const shareUrl = ({ province, food, year }: Filters) => {
+const shareUrl = ({ question, province, food, year }: Filters) => {
   const url = new URL(location.href);
   url.hash = "";
   url.search = new URLSearchParams({
+    question,
     province,
-    food,
+    ...(question === "food" && { food }),
     year: String(year),
   }).toString();
   return url.href;
@@ -130,70 +128,93 @@ const CopyButton = ({
   );
 };
 
-const Header = ({ selected }: Pick<Result, "selected">) => (
-  <header>
-    <nav className="flex items-center justify-between py-4">
-      <a
-        href="/"
-        className="flex items-center gap-2 text-lg font-semibold tracking-tight"
-      >
-        <img src="/mark.svg" alt="" width="24" height="24" />
-        Almanak
-      </a>
-      <div className="flex items-center gap-1 sm:gap-3">
-        <Button
-          variant="ghost"
-          size="icon-lg"
-          render={
-            <a
-              href={repository}
-              title="View source on GitHub"
-              aria-label="View source on GitHub"
-            />
-          }
-        >
-          <img
-            src="/github-mark.svg"
-            width="24"
-            height="24"
-            className="size-6"
-            alt=""
+const Header = ({
+  filters,
+  selected,
+}: { filters: Filters } & Pick<Result, "selected">) => (
+  <header className="flex items-center justify-between py-3">
+    <a
+      href="/"
+      className="flex items-center gap-2 text-lg font-semibold tracking-tight"
+    >
+      <img src="/mark.svg" alt="" width="24" height="24" />
+      Almanak
+    </a>
+    <div className="flex items-center sm:gap-3">
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        render={
+          <a
+            href="https://www.linkedin.com/in/farissaifuddinwafiq"
+            title="LinkedIn profile"
+            aria-label="LinkedIn profile"
           />
-        </Button>
-        <Dialog>
-          <DialogTrigger render={<Button />}>Connect MCP</DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Connect Almanak</DialogTitle>
-              <DialogDescription>
-                Add this URL to your AI assistant as a Streamable HTTP server.
-                No token is required.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 has-[input]:[&>code]:hidden">
-              <code className="min-w-0 text-xs break-all select-all">
-                {endpoint}
-              </code>
-              <CopyButton text={endpoint} label="Copy server URL" />
-            </div>
-            <div className="grid gap-1 text-sm">
-              <h3 className="font-medium">Example question</h3>
-              <p>
-                How many kilograms of {selected.food} could I buy with one
-                month’s minimum wage in {selected.province} in {selected.year}?
-                Cite both sources.
-              </p>
-            </div>
-            <a
-              className="text-sm underline underline-offset-4"
-              href={`${repository}#use-the-indonesian-data`}
-            >
-              Request the full dataset
-            </a>
-          </DialogContent>
-        </Dialog>
-      </div>
-    </nav>
+        }
+      >
+        <img
+          src="/linkedin-mark.svg"
+          width="22"
+          height="22"
+          alt=""
+          className="size-5.5"
+        />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        render={
+          <a
+            href={repository}
+            title="View source on GitHub"
+            aria-label="View source on GitHub"
+          />
+        }
+      >
+        <img
+          src="/github-mark.svg"
+          width="24"
+          height="24"
+          className="size-6"
+          alt=""
+        />
+      </Button>
+      <Dialog>
+        <DialogTrigger render={<Button />}>Connect MCP</DialogTrigger>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Connect Almanak</DialogTitle>
+            <DialogDescription>
+              Add this URL to your AI assistant as a Streamable HTTP server. No
+              token is required.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 has-[input]:[&>code]:hidden">
+            <code className="min-w-0 text-xs break-all select-all">
+              {endpoint}
+            </code>
+            <CopyButton text={endpoint} label="Copy server URL" />
+          </div>
+          <div className="grid gap-1 text-sm">
+            <h3 className="font-medium">Example question</h3>
+            <p>
+              {views[filters.question].example(
+                selected.province,
+                selected.year,
+                filters.food
+              )}{" "}
+              Cite the sources.
+            </p>
+          </div>
+          <a
+            className="text-sm underline underline-offset-4"
+            href={`${repository}#use-the-indonesian-data`}
+          >
+            Request the full dataset
+          </a>
+        </DialogContent>
+      </Dialog>
+    </div>
   </header>
 );
 
@@ -211,7 +232,9 @@ const Picker = ({
   const id = useId();
   return (
     <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} className="sr-only">
+        {label}
+      </FieldLabel>
       <Select
         items={items}
         value={value}
@@ -242,232 +265,217 @@ const Picker = ({
   );
 };
 
-const Trend = ({ data, change }: { data: Result; change: Change }) => {
-  const { selected: p, trend } = data;
-  const max = Math.max(...trend.map((t) => t.kg));
+const standing = ({ selected, ranking }: Result) => {
+  if (selected.rank === null) {
+    return "";
+  }
+  if (selected.rank === 1) {
+    return `the highest of ${ranking.length} provinces`;
+  }
+  return selected.lower === 0
+    ? `the lowest of ${ranking.length} provinces`
+    : `number ${selected.rank} of ${ranking.length} provinces`;
+};
+
+const Answer = ({ data, filters }: { data: Result; filters: Filters }) => {
+  const { selected } = data;
+  const view = views[filters.question];
   return (
-    <section className="trend" aria-label="Purchasing power by year">
-      <h2
-        aria-live="polite"
-        aria-atomic="true"
-        className="flex items-baseline gap-2 tracking-tight"
-      >
-        <span className="text-5xl font-medium tracking-tighter sm:text-6xl">
-          {amount.format(p.kg)}
-        </span>
-        <span className="text-xl sm:text-2xl">kg of {p.food}</span>
-        <span className="sr-only">
-          {" "}
-          in {p.province} in {p.year}
-        </span>
-      </h2>
-      <div className="plot">
-        {trend.map((point) => (
+    <div className="answer" aria-live="polite" aria-atomic="true">
+      <h2 className="text-lg">{selected.province}</h2>
+      {selected.value === null ? (
+        <p className="figure">No data</p>
+      ) : (
+        <p className="figure">{view.format(selected.value)}</p>
+      )}
+      <p>
+        {view.unit(filters.food)} in {selected.year}
+        {selected.rank !== null && (
+          <span className="text-muted-foreground">, {standing(data)}</span>
+        )}
+      </p>
+      {"note" in selected && selected.note && (
+        <p className="text-muted-foreground text-sm">{selected.note}</p>
+      )}
+    </div>
+  );
+};
+
+const Trend = ({
+  data,
+  question,
+  change,
+}: {
+  data: Result;
+  question: Question;
+  change: Change;
+}) => {
+  const { selected, trend } = data;
+  const { format } = views[question];
+  const max = Math.max(...trend.map((point) => point.value ?? 0), 1e-9);
+  return (
+    <section className="plot" aria-label={`${selected.province} by year`}>
+      {trend.map(({ year, value }) => {
+        const text = value === null ? "No data" : format(value);
+        return (
           <button
             type="button"
-            key={point.year}
-            aria-label={`${point.year}, ${amount.format(point.kg)} kilograms`}
-            aria-pressed={point.year === p.year}
-            onClick={() => change({ year: point.year })}
+            key={year}
+            aria-label={`${year}, ${text}`}
+            aria-pressed={year === selected.year}
+            onClick={() => change({ year })}
           >
-            <span className="bar" style={{ "--length": `${point.kg / max}` }}>
-              <span>{amount.format(point.kg)}</span>
+            <span className="amount">{text}</span>
+            <span
+              className="bar"
+              style={{ "--length": `${(value ?? 0) / max}` }}
+            />
+            <span>
+              <span className="hidden min-[30rem]:inline">20</span>
+              {year % 100}
             </span>
-            <span>{point.year}</span>
           </button>
-        ))}
-      </div>
-      <dl className="mt-5 grid grid-cols-2 gap-3">
-        <div>
-          <dt>Monthly minimum wage</dt>
-          <dd>
-            {rupiah.format(p.monthly_wage_idr)}
-            <Source
-              href={p.sources.kemnaker.url}
-              label="Ministry of Manpower"
-              format="XLSX"
-            />
-          </dd>
-        </div>
-        <div>
-          <dt>Average price per kg</dt>
-          <dd>
-            {rupiah.format(p.mean_price_idr_per_kg)}
-            <Source
-              href={p.sources.bank_indonesia.url}
-              label="Bank Indonesia"
-              format="JSON"
-            />
-          </dd>
-        </div>
-      </dl>
-      <div className="mt-2">
-        <Method selected={p} />
-      </div>
+        );
+      })}
     </section>
   );
 };
 
-const Source = ({
-  href,
-  label,
-  format,
-}: {
-  href: string;
-  label: string;
-  format: string;
+const SourceList = ({
+  selected,
+  question,
+}: Pick<Result, "selected"> & {
+  question: Question;
 }) => (
-  <a
-    className="source"
-    href={href}
-    target="_blank"
-    rel="noreferrer"
-    title={format}
-  >
-    {label}
-    <span className="sr-only"> {format}</span>
-    <ArrowUpRight aria-hidden="true" className="size-3.5" />
-  </a>
-);
-
-const Method = ({ selected }: Pick<Result, "selected">) => (
-  <Dialog>
-    <DialogTrigger render={<Button variant="outline" />}>
-      Calculation and sources
-    </DialogTrigger>
-    <DialogContent className="sm:max-w-lg">
-      <DialogHeader>
-        <DialogTitle>Calculation and sources</DialogTitle>
-        <DialogDescription>
-          We divide the monthly minimum wage by the average of {selected.days}{" "}
-          daily prices at traditional markets. This assumes you spend the entire
-          wage on one food.
-        </DialogDescription>
-      </DialogHeader>
-      <p>
-        Only provinces with data for all eight years are included. Boundary
-        changes can affect comparisons.
-      </p>
-      <p>
-        Wage file SHA-256
-        <code className="block text-xs break-all">
-          {selected.sources.kemnaker.sha256}
-        </code>
-      </p>
-      <p>
-        Price file SHA-256
-        <code className="block text-xs break-all">
-          {selected.sources.bank_indonesia.sha256}
-        </code>
-      </p>
-      <a
-        className="w-fit underline underline-offset-4"
-        href={`${repository}/blob/main/docs/demo.md`}
-      >
-        Check the calculation on GitHub
-      </a>
-    </DialogContent>
-  </Dialog>
-);
-
-const Ranking = ({ data, change }: { data: Result; change: Change }) => {
-  const { selected, ranking } = data;
-  const list = useRef<HTMLDivElement>(null);
-  const place = ranking.findIndex((row) => row.code === selected.code);
-  useEffect(() => {
-    const box = list.current;
-    const row = box?.children.item(place);
-    if (!box || !(row instanceof HTMLElement)) {
-      return;
-    }
-    const top = row.offsetTop;
-    const bottom = top + row.offsetHeight;
-    if (top < box.scrollTop || bottom > box.scrollTop + box.clientHeight) {
-      box.scrollTop = top - (box.clientHeight - row.offsetHeight) / 2;
-    }
-  }, [place]);
-  return (
-    <section aria-labelledby="rank-title" className="ranking">
-      <h2 id="rank-title" className="text-lg font-medium tracking-tight">
-        Province ranking (kg)
-      </h2>
-      <div ref={list} className="ranks">
-        {ranking.map((row, i) => {
-          const active = row.code === selected.code;
-          const Icon = active ? Check : ChevronRight;
-          return (
-            <button
-              type="button"
-              key={row.code}
-              className="rank"
-              aria-pressed={active}
-              onClick={() => change({ province: row.code })}
+  <div className="sources">
+    <dl>
+      {selected.sources.map((item: Source) => (
+        <div key={item.label}>
+          <dt>{item.measure ?? "Source"}</dt>
+          {item.amount !== undefined && <dd>{rupiah.format(item.amount)}</dd>}
+          <dd>
+            <a
+              className="source"
+              href={item.url}
+              target="_blank"
+              rel="noreferrer"
+              title={item.format}
             >
-              <span className="text-muted-foreground text-right text-xs">
-                {i + 1}
-              </span>
-              <span className="truncate">{row.province}</span>
-              <span>{amount.format(row.kg)}</span>
-              <Icon aria-hidden="true" className="size-3.5" />
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
-};
+              {item.label}
+              <span className="sr-only"> {item.format}</span>
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </a>
+          </dd>
+        </div>
+      ))}
+    </dl>
+    <Dialog>
+      <DialogTrigger render={<Button variant="outline" />}>
+        Calculation and sources
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Calculation and sources</DialogTitle>
+          <DialogDescription>{views[question].method}</DialogDescription>
+        </DialogHeader>
+        {"days" in selected && (
+          <p>
+            This price is the average of {selected.days} daily prices. Only
+            provinces with data for all eight years are included.
+          </p>
+        )}
+        <p>
+          The map divides the provinces into five groups of similar size, from
+          the lowest values to the highest.
+        </p>
+        {selected.sources.map((item: Source) => (
+          <p key={item.sha256}>
+            {item.label}, file SHA-256
+            <code className="block text-xs break-all">{item.sha256}</code>
+          </p>
+        ))}
+        <a
+          className="w-fit underline underline-offset-4"
+          href={`${repository}/blob/main/docs/demo.md`}
+        >
+          Check the calculation on GitHub
+        </a>
+        <p className="text-muted-foreground">
+          Map outlines ©{" "}
+          <a
+            className="underline underline-offset-4"
+            href="https://www.openstreetmap.org/copyright"
+          >
+            OpenStreetMap contributors
+          </a>
+          , through geoBoundaries. Province borders from 2017.
+        </p>
+      </DialogContent>
+    </Dialog>
+  </div>
+);
 
 export const App = () => {
   const [filters, setFilters] = useState(initialFilters);
-  const data = explore(filters);
+  const { question } = filters;
+  const data = answer(filters);
   const link = shareUrl(filters);
-  const change = (next: Partial<Filters>) => {
+  const change: Change = (next) => {
     const updated = { ...filters, ...next };
-    history.replaceState(null, "", shareUrl(updated));
+    updated.year = nearestYear(updated.question, updated.year);
     setFilters(updated);
+    history.replaceState(null, "", shareUrl(updated));
   };
   return (
-    <div className="page mx-auto max-w-6xl px-4 md:px-7">
-      <Header selected={data.selected} />
+    <div className="page">
+      <Header filters={filters} selected={data.selected} />
+      <nav className="tabs" aria-label="Questions">
+        {tabs.map((tab) => (
+          <button
+            type="button"
+            key={tab}
+            aria-pressed={tab === question}
+            onClick={() => change({ question: tab })}
+          >
+            {views[tab].tab}
+          </button>
+        ))}
+      </nav>
       <main>
-        <h1 className="text-2xl font-medium tracking-tight text-balance sm:text-3xl">
-          What can a monthly minimum wage buy in Indonesia?
-        </h1>
-        <div className="controls">
-          <FieldGroup>
+        <div className="top">
+          <h1>{views[question].title}</h1>
+          <div className="controls">
+            {question === "food" && (
+              <Picker
+                label="Food"
+                items={foodOptions}
+                value={filters.food}
+                change={(food) => change({ food })}
+              />
+            )}
             <Picker
               label="Province"
               items={provinceOptions}
               value={filters.province}
               change={(province) => change({ province })}
             />
-            <Picker
-              label="Food"
-              items={foodOptions}
-              value={filters.food}
-              change={(food) => change({ food })}
-            />
-            <Picker
-              label="Year"
-              items={yearOptions}
-              value={String(filters.year)}
-              change={(year) => change({ year: Number(year) })}
-            />
-          </FieldGroup>
-          <CopyButton icon={Link2} key={link} label="Copy link" text={link} />
+            <CopyButton icon={Link2} key={link} label="Copy link" text={link} />
+          </div>
         </div>
-        <Trend data={data} change={change} />
-        <Ranking data={data} change={change} />
+        <div className="stage">
+          <ProvinceMap
+            data={data}
+            format={views[question].format}
+            linkTo={(province) => shareUrl({ ...filters, province })}
+            select={(province) => change({ province })}
+          />
+          <Answer data={data} filters={filters} />
+        </div>
+        <div className="bottom">
+          <Trend data={data} question={question} change={change} />
+          <SourceList selected={data.selected} question={question} />
+        </div>
       </main>
-      <footer className="text-muted-foreground py-4 text-sm">
-        Built by{" "}
-        <a
-          className="underline underline-offset-4"
-          href="https://farissaifuddin.com"
-        >
-          Faris Saifuddin Wafiq
-        </a>
-      </footer>
     </div>
   );
 };

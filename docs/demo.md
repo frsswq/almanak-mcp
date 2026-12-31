@@ -1,19 +1,41 @@
 # How the Almanak demo works
 
-[Open the comparison](https://almanak.farissaifuddin.com/) and select a food, province, and year.
-The result estimates how many kilograms of that food a worker could buy with one month of the provincial minimum wage.
+[Open the map](https://almanak.farissaifuddin.com/) and select a question, a province, and a year.
+The map covers 34 provinces.
+
+| Question | Statistic | Years | Source |
+| --- | --- | --- | --- |
+| How much food does a monthly minimum wage buy? | Kilograms of rice, eggs, chicken, beef, or sugar | 2018-2025 | [Ministry of Manpower](https://satudata.kemnaker.go.id/), [Bank Indonesia](https://www.bi.go.id/hargapangan/) |
+| Which provinces attract foreign investment? | Realized foreign direct investment in US dollars | 2014-2025 | [Ministry of Investment](https://data.bkpm.go.id/) |
+| Where do forest and land fires burn the most? | Indicative burned area in hectares | 2014-2025 | Ministry of Forestry, SiPongi |
+| Where do the most workers lose their jobs? | Layoffs that the ministry recorded | 2023-2025 | [Ministry of Manpower](https://satudata.kemnaker.go.id/) |
+
+## Know the limits
+
+The food question divides one month of the provincial minimum wage by the average price of one food.
 It assumes the worker spends the entire wage on that food.
 It does not measure household spending or the full cost of living.
 
-## Check a result
+Four provinces were created in Papua in 2022.
+Their figures are counted in the original province, Papua or Papua Barat, so that years stay comparable.
+The food question leaves out the new provinces.
 
-In [DKI Jakarta in 2025](https://almanak.farissaifuddin.com/?province=3100&food=rice&year=2025), the monthly minimum wage was Rp 5,396,761.
+The ministry has no December 2024 layoff figure for Papua or Papua Barat.
+The map shows "No data" for these provinces.
+The 2020 investment total for Sulawesi Barat covers three quarters.
+
+The map puts the provinces into five groups of similar size, from the lowest values to the highest.
+Provinces with the same value are always in the same group.
+
+## Check a food result
+
+In [DKI Jakarta in 2025](https://almanak.farissaifuddin.com/?question=food&province=3100&food=rice&year=2025), the monthly minimum wage was Rp 5,396,761.
 Bank Indonesia reported 259 daily rice prices for traditional markets.
 Their mean was about Rp 16,005.60 per kilogram.
 Dividing the wage by the mean gives 337.18 kg.
-The chart shows 337.2 kg.
+The page shows 337.2 kg.
 
-1. Use the links below the chart to open the [Ministry of Manpower](https://satudata.kemnaker.go.id/) wage workbook and the [Bank Indonesia](https://www.bi.go.id/hargapangan/) price records.
+1. Use the source links below the map to open the wage workbook and the price records.
 2. Find the provincial wage for the selected year.
 3. In the price records, use the food category for the selected province.
    Take the arithmetic mean of the reported daily values.
@@ -21,10 +43,7 @@ The chart shows 337.2 kg.
 4. Divide the wage in rupiah by the unrounded mean price in rupiah per kilogram.
    Each year uses its own wage and prices.
 
-The sample covers rice, eggs, chicken, beef, and sugar in the 34 provinces with data for every year from 2018 through 2025.
-It excludes four newer provinces.
-Changes in provincial boundaries can affect comparisons over time.
-Open **Calculation and sources** to check the SHA-256 hashes of the files used for the calculation.
+Open **Calculation and sources** to check the SHA-256 hashes of the files used for each question.
 Publishers can update files at the same URLs.
 
 ## Query the public MCP server
@@ -34,26 +53,35 @@ No account or API token is required.
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
-| `list_provinces` | None | Province names and codes, foods, and years |
+| `list_provinces` | None | Province names and codes, foods, statistics, and years |
 | `purchasing_power` | `province`, `food`, `year` | Selected result, sources, and eight annual values |
 | `rank_provinces` | `food`, `year` | The ten highest quantities and their sources |
+| `province_statistic` | `statistic`, `province`, `year` | Selected value, rank, source, and annual values |
+| `rank_by_statistic` | `statistic`, `year` | All provinces with a figure, in order, and the source |
 
-For example, call `purchasing_power` with `{"province":"Bali","food":"eggs","year":2025}`.
+`statistic` is `investment`, `fires`, or `layoffs`.
+For example, call `province_statistic` with `{"statistic":"investment","province":"Sulawesi Tengah","year":2025}`.
 Use a province name or the four-digit code from `list_provinces`.
 The MCP endpoint and the JSON API share a limit of 60 requests per minute per IP address.
 If the server returns HTTP 429, wait a minute before trying again.
 
 ## Inspect the code
 
-[The snapshot builder](../demo/snapshot.py) joins wage and price records by province and year.
-It saves one annual price sum and observation count per food, plus wages, source links, and hashes.
-[The calculation](../demo/model.mjs) runs on this [public snapshot](../demo/snapshot.json).
+[The snapshot builder](../demo/snapshot.py) writes two public files.
+[One file](../demo/snapshot.json) has the wages and prices.
+[The other file](../demo/indicators.json) has the annual province totals for the other questions.
+Both files include source links and hashes.
+[The calculation](../demo/model.mjs) runs on these files.
 [The Cloudflare Worker](../demo/worker.mjs) serves both the website API and the MCP tools.
 It has no connection to the private data store and accepts no SQL.
 
 The [Vite app](../demo/web/src/app.tsx) uses React and the shadcn Nova template with UI SDK.
-The browser loads the public snapshot once and runs the same calculation as the Worker when you change a filter.
+The browser loads the public files once and runs the same calculation as the Worker when you change a filter.
 Ultracite checks the app with Oxlint, Oxfmt, and the shadcn rules.
+
+[The map builder](../demo/map.py) simplifies the 2017 province outlines from [geoBoundaries](https://www.geoboundaries.org/).
+The outlines are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+[The outline file](../demo/map.json) is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 
 Run the tests from the repository root with Node.js 22.12 or later.
 They use the public snapshot and require no credentials.
@@ -74,7 +102,7 @@ npm run build
 cd ../..
 ```
 
-To rebuild the snapshot, use an approved local copy of the Indonesian tables.
+To rebuild the public files, use an approved local copy of the Indonesian tables.
 The path must contain the `dimensions`, `domains`, and `manifests` directories.
 
 ```sh
@@ -82,4 +110,10 @@ uv run python demo/snapshot.py /path/to/curated
 node --test demo/worker.test.mjs
 ```
 
-After changing the snapshot, rebuild the site before deploying the Worker so that the two copies stay in sync.
+To rebuild the map, also download the simplified ADM1 GeoJSON file for Indonesia from geoBoundaries.
+
+```sh
+uv run python demo/map.py /path/to/curated /path/to/geoBoundaries.geojson
+```
+
+After changing the public files, rebuild the site before deploying the Worker so that the two copies stay in sync.
