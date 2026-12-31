@@ -1,19 +1,7 @@
-import {
-  ArrowUpRight,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Link2,
-} from "lucide-react";
-import { useId, useState } from "react";
+import { ArrowUpRight, Check, ChevronRight, Copy, Link2 } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
@@ -155,7 +143,7 @@ const Header = ({ selected }: Pick<Result, "selected">) => (
       <div className="flex items-center gap-1 sm:gap-3">
         <Button
           variant="ghost"
-          size="icon"
+          size="icon-lg"
           render={
             <a
               href={repository}
@@ -164,7 +152,13 @@ const Header = ({ selected }: Pick<Result, "selected">) => (
             />
           }
         >
-          <img src="/github-mark.svg" width="19" height="19" alt="" />
+          <img
+            src="/github-mark.svg"
+            width="24"
+            height="24"
+            className="size-6"
+            alt=""
+          />
         </Button>
         <Dialog>
           <DialogTrigger render={<Button />}>Connect MCP</DialogTrigger>
@@ -252,7 +246,7 @@ const Trend = ({ data, change }: { data: Result; change: Change }) => {
   const { selected: p, trend } = data;
   const max = Math.max(...trend.map((t) => t.kg));
   return (
-    <section className="min-w-0" aria-label="Purchasing power by year">
+    <section className="trend" aria-label="Purchasing power by year">
       <h2
         aria-live="polite"
         aria-atomic="true"
@@ -283,7 +277,7 @@ const Trend = ({ data, change }: { data: Result; change: Change }) => {
           </button>
         ))}
       </div>
-      <dl className="mt-7 grid grid-cols-2 gap-3">
+      <dl className="mt-5 grid grid-cols-2 gap-3">
         <div>
           <dt>Monthly minimum wage</dt>
           <dd>
@@ -307,7 +301,9 @@ const Trend = ({ data, change }: { data: Result; change: Change }) => {
           </dd>
         </div>
       </dl>
-      <Method selected={p} />
+      <div className="mt-2">
+        <Method selected={p} />
+      </div>
     </section>
   );
 };
@@ -335,67 +331,69 @@ const Source = ({
 );
 
 const Method = ({ selected }: Pick<Result, "selected">) => (
-  <Collapsible className="mt-4">
-    <CollapsibleTrigger render={<Button variant="ghost" className="-ml-2.5" />}>
+  <Dialog>
+    <DialogTrigger render={<Button variant="outline" />}>
       Calculation and sources
-      <ChevronDown
-        data-icon="inline-end"
-        className="group-aria-expanded/button:rotate-180"
-      />
-    </CollapsibleTrigger>
-    <CollapsibleContent>
-      <div className="text-muted-foreground grid gap-3 pt-2 text-sm">
-        <p>
+    </DialogTrigger>
+    <DialogContent className="sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>Calculation and sources</DialogTitle>
+        <DialogDescription>
           We divide the monthly minimum wage by the average of {selected.days}{" "}
           daily prices at traditional markets. This assumes you spend the entire
           wage on one food.
-        </p>
-        <p>
-          Only provinces with data for all eight years are included. Boundary
-          changes can affect comparisons.
-        </p>
-        <p>
-          Wage file SHA-256
-          <code className="block text-xs break-all">
-            {selected.sources.kemnaker.sha256}
-          </code>
-        </p>
-        <p>
-          Price file SHA-256
-          <code className="block text-xs break-all">
-            {selected.sources.bank_indonesia.sha256}
-          </code>
-        </p>
-        <a
-          className="w-fit underline underline-offset-4"
-          href={`${repository}/blob/main/docs/demo.md`}
-        >
-          Check the calculation on GitHub
-        </a>
-      </div>
-    </CollapsibleContent>
-  </Collapsible>
+        </DialogDescription>
+      </DialogHeader>
+      <p>
+        Only provinces with data for all eight years are included. Boundary
+        changes can affect comparisons.
+      </p>
+      <p>
+        Wage file SHA-256
+        <code className="block text-xs break-all">
+          {selected.sources.kemnaker.sha256}
+        </code>
+      </p>
+      <p>
+        Price file SHA-256
+        <code className="block text-xs break-all">
+          {selected.sources.bank_indonesia.sha256}
+        </code>
+      </p>
+      <a
+        className="w-fit underline underline-offset-4"
+        href={`${repository}/blob/main/docs/demo.md`}
+      >
+        Check the calculation on GitHub
+      </a>
+    </DialogContent>
+  </Dialog>
 );
 
 const Ranking = ({ data, change }: { data: Result; change: Change }) => {
   const { selected, ranking } = data;
-  const [expanded, setExpanded] = useState(false);
-  const place = ranking.findIndex((r) => r.code === selected.code);
-  const limit = place < 7 ? 7 : 6;
+  const list = useRef<HTMLDivElement>(null);
+  const place = ranking.findIndex((row) => row.code === selected.code);
+  useEffect(() => {
+    const box = list.current;
+    const row = box?.children.item(place);
+    if (!box || !(row instanceof HTMLElement)) {
+      return;
+    }
+    const top = row.offsetTop;
+    const bottom = top + row.offsetHeight;
+    if (top < box.scrollTop || bottom > box.scrollTop + box.clientHeight) {
+      box.scrollTop = top - (box.clientHeight - row.offsetHeight) / 2;
+    }
+  }, [place]);
   return (
-    <section aria-labelledby="rank-title" className="min-w-0">
-      <div className="mb-2 flex items-baseline justify-between">
-        <h2 id="rank-title" className="text-lg font-medium tracking-tight">
-          Province ranking
-        </h2>
-        <span className="text-muted-foreground mr-8 text-sm">kg</span>
-      </div>
-      <div id="ranking">
+    <section aria-labelledby="rank-title" className="ranking">
+      <h2 id="rank-title" className="text-lg font-medium tracking-tight">
+        Province ranking (kg)
+      </h2>
+      <div ref={list} className="ranks">
         {ranking.map((row, i) => {
           const active = row.code === selected.code;
-          if (!expanded && i >= limit && !active) {
-            return null;
-          }
           const Icon = active ? Check : ChevronRight;
           return (
             <button
@@ -410,26 +408,11 @@ const Ranking = ({ data, change }: { data: Result; change: Change }) => {
               </span>
               <span className="truncate">{row.province}</span>
               <span>{amount.format(row.kg)}</span>
-              <Icon aria-hidden="true" className="size-4" />
+              <Icon aria-hidden="true" className="size-3.5" />
             </button>
           );
         })}
       </div>
-      <Button
-        className="mt-2 -ml-2.5"
-        variant="ghost"
-        aria-expanded={expanded}
-        aria-controls="ranking"
-        onClick={() => setExpanded(!expanded)}
-      >
-        {expanded
-          ? "Show fewer provinces"
-          : `Show all ${ranking.length} provinces`}
-        <ChevronDown
-          data-icon="inline-end"
-          className="group-aria-expanded/button:rotate-180"
-        />
-      </Button>
     </section>
   );
 };
@@ -444,9 +427,9 @@ export const App = () => {
     setFilters(updated);
   };
   return (
-    <div className="mx-auto max-w-6xl px-4 md:px-7">
+    <div className="page mx-auto max-w-6xl px-4 md:px-7">
       <Header selected={data.selected} />
-      <main className="grid gap-6 py-6 sm:gap-8 sm:py-9">
+      <main>
         <h1 className="text-2xl font-medium tracking-tight text-balance sm:text-3xl">
           What can a monthly minimum wage buy in Indonesia?
         </h1>
@@ -473,12 +456,10 @@ export const App = () => {
           </FieldGroup>
           <CopyButton icon={Link2} key={link} label="Copy link" text={link} />
         </div>
-        <div className="grid items-start gap-8 tabular-nums lg:grid-cols-[1.7fr_1fr] lg:gap-16">
-          <Trend data={data} change={change} />
-          <Ranking data={data} change={change} />
-        </div>
+        <Trend data={data} change={change} />
+        <Ranking data={data} change={change} />
       </main>
-      <footer className="text-muted-foreground py-5 text-sm">
+      <footer className="text-muted-foreground py-4 text-sm">
         Built by{" "}
         <a
           className="underline underline-offset-4"
