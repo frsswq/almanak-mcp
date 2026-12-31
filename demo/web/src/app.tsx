@@ -2,23 +2,13 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
-  ChevronUp,
+  ChevronRight,
   Copy,
-  Plug,
+  Link2,
 } from "lucide-react";
 import { useId, useState } from "react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Collapsible,
   CollapsibleContent,
@@ -41,7 +31,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 
 import { explore, foods, provinces, region, years } from "../../model.mjs";
 
@@ -61,9 +50,10 @@ const amount = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 1,
   minimumFractionDigits: 1,
 });
-const rupiah = new Intl.NumberFormat("id-ID", {
+const rupiah = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "IDR",
+  currencyDisplay: "narrowSymbol",
   maximumFractionDigits: 0,
 });
 interface Filters {
@@ -97,7 +87,8 @@ const initialFilters = (): Filters => {
 };
 
 const shareUrl = ({ province, food, year }: Filters) => {
-  const url = new URL("/", location.origin);
+  const url = new URL(location.href);
+  url.hash = "";
   url.search = new URLSearchParams({
     province,
     food,
@@ -106,95 +97,111 @@ const shareUrl = ({ province, food, year }: Filters) => {
   return url.href;
 };
 
-const CopyButton = ({ text, label }: { text: string; label: string }) => {
-  const [manual, setManual] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const Icon = copied ? Check : Copy;
+const CopyButton = ({
+  text,
+  label,
+  icon: Action = Copy,
+}: {
+  text: string;
+  label: string;
+  icon?: typeof Copy;
+}) => {
+  const [status, setStatus] = useState<"ready" | "copied" | "manual">("ready");
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setStatus("copied");
+      setTimeout(() => setStatus("ready"), 1500);
     } catch {
-      setManual(true);
+      setStatus("manual");
     }
   };
-  if (manual) {
+  if (status === "manual") {
     return (
-      <a href={text} className="min-w-0 text-xs break-all underline">
-        {text}
-      </a>
+      <input
+        aria-label={label}
+        className="h-10 w-full min-w-0 rounded-md border px-2 text-sm"
+        readOnly
+        value={text}
+        ref={(element) => element?.select()}
+      />
     );
   }
+  const copied = status === "copied";
+  const Icon = copied ? Check : Action;
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       onClick={copy}
-      disabled={copied}
-      aria-live="polite"
+      aria-label={copied ? "Copied" : label}
+      title={copied ? "Copied" : label}
+      size="icon-lg"
     >
-      <Icon data-icon="inline-start" />
-      {copied ? "Copied" : label}
+      <Icon />
     </Button>
   );
 };
 
-const Header = ({ selected, ranking }: Result) => {
-  const other = ranking[0].code === selected.code ? ranking[1] : ranking[0];
-  return (
-    <header className="bg-card border-b">
-      <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 md:px-7">
-        <a
-          href="/"
-          className="flex items-center gap-2 text-xl font-semibold tracking-tight"
+const Header = ({ selected }: Pick<Result, "selected">) => (
+  <header>
+    <nav className="flex items-center justify-between py-4">
+      <a
+        href="/"
+        className="flex items-center gap-2 text-lg font-semibold tracking-tight"
+      >
+        <img src="/mark.svg" alt="" width="24" height="24" />
+        Almanak
+      </a>
+      <div className="flex items-center gap-1 sm:gap-3">
+        <Button
+          variant="ghost"
+          size="icon"
+          render={
+            <a
+              href={repository}
+              title="View source on GitHub"
+              aria-label="View source on GitHub"
+            />
+          }
         >
-          <img src="/mark.svg" alt="" width="26" height="26" />
-          Almanak
-        </a>
-        <div className="flex items-center gap-1 sm:gap-4">
-          <Button
-            variant="ghost"
-            render={<a aria-label="GitHub" href={repository} />}
-          >
-            GitHub
-            <ArrowUpRight data-icon="inline-end" className="hidden sm:inline" />
-          </Button>
-          <Dialog>
-            <DialogTrigger render={<Button />}>
-              <Plug data-icon="inline-start" className="hidden sm:inline" />
-              Connect MCP
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Connect your AI assistant</DialogTitle>
-                <DialogDescription>
-                  Add this URL as a Streamable HTTP MCP server. The public
-                  sample needs no account or token.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="bg-muted flex flex-wrap items-center justify-between gap-2 rounded-lg p-3">
-                <code className="text-xs break-all">{endpoint}</code>
-                <CopyButton text={endpoint} label="Copy" />
-              </div>
-              <p className="text-sm font-medium">Try asking</p>
-              <blockquote className="border-chart-1 border-l-2 pl-4 text-sm">
-                How many kilograms of {selected.food} could a monthly minimum
-                wage buy in {selected.province} in {selected.year}? Compare it
-                with {other.province} and cite both sources.
-              </blockquote>
-              <a
-                className="text-sm underline underline-offset-4"
-                href={`${repository}#use-the-indonesian-data`}
-              >
-                Request access to the full dataset
-              </a>
-            </DialogContent>
-          </Dialog>
-        </div>
-      </nav>
-    </header>
-  );
-};
+          <img src="/github-mark.svg" width="19" height="19" alt="" />
+        </Button>
+        <Dialog>
+          <DialogTrigger render={<Button />}>Connect MCP</DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Connect Almanak</DialogTitle>
+              <DialogDescription>
+                Add this URL to your AI assistant as a Streamable HTTP server.
+                No token is required.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 has-[input]:[&>code]:hidden">
+              <code className="min-w-0 text-xs break-all select-all">
+                {endpoint}
+              </code>
+              <CopyButton text={endpoint} label="Copy server URL" />
+            </div>
+            <div className="grid gap-1 text-sm">
+              <h3 className="font-medium">Example question</h3>
+              <p>
+                How many kilograms of {selected.food} could I buy with one
+                month’s minimum wage in {selected.province} in {selected.year}?
+                Cite both sources.
+              </p>
+            </div>
+            <a
+              className="text-sm underline underline-offset-4"
+              href={`${repository}#use-the-indonesian-data`}
+            >
+              Request the full dataset
+            </a>
+          </DialogContent>
+        </Dialog>
+      </div>
+    </nav>
+  </header>
+);
 
 const Picker = ({
   label,
@@ -220,10 +227,10 @@ const Picker = ({
           }
         }}
       >
-        <SelectTrigger id={id} aria-label={label}>
+        <SelectTrigger id={id}>
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className="[scrollbar-width:thin]">
           <SelectGroup>
             {items.map((item) => (
               <SelectItem key={item.value} value={item.value}>
@@ -240,200 +247,185 @@ const Picker = ({
 const Trend = ({ data, change }: { data: Result; change: Change }) => {
   const { selected: p, trend } = data;
   const max = Math.max(...trend.map((t) => t.kg));
-  const prev = trend.find((t) => t.year === p.year - 1);
-  const pct = prev ? (p.kg / prev.kg - 1) * 100 : 0;
   return (
-    <Card className="min-w-0">
-      <CardHeader>
-        <CardTitle>
-          <h2>
-            {p.province} · {p.year}
-          </h2>
-        </CardTitle>
-        <CardAction>
-          <Button
-            size="sm"
-            variant="link"
-            render={<a aria-label="Sources" href="#sources" />}
+    <section className="min-w-0" aria-label="Purchasing power by year">
+      <h2
+        aria-live="polite"
+        aria-atomic="true"
+        className="flex items-baseline gap-2 tracking-tight"
+      >
+        <span className="text-5xl font-medium tracking-tighter sm:text-6xl">
+          {amount.format(p.kg)}
+        </span>
+        <span className="text-xl sm:text-2xl">kg of {p.food}</span>
+        <span className="sr-only">
+          {" "}
+          in {p.province} in {p.year}
+        </span>
+      </h2>
+      <div className="plot">
+        {trend.map((point) => (
+          <button
+            type="button"
+            key={point.year}
+            aria-label={`${point.year}, ${amount.format(point.kg)} kilograms`}
+            aria-pressed={point.year === p.year}
+            onClick={() => change({ year: point.year })}
           >
-            Sources ↓
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="flex flex-1 flex-col">
-        <div aria-live="polite" className="flex flex-wrap items-center gap-3">
-          <span className="text-5xl font-medium tracking-tighter sm:text-6xl">
-            {amount.format(p.kg)}{" "}
-            <span className="text-2xl tracking-tight">kg</span>
-          </span>
-          {prev && (
-            <Badge variant={pct < 0 ? "destructive" : "secondary"}>
-              {pct > 0 ? "+" : ""}
-              {amount.format(pct)}% vs {prev.year}
-            </Badge>
-          )}
+            <span className="bar" style={{ "--length": `${point.kg / max}` }}>
+              <span>{amount.format(point.kg)}</span>
+            </span>
+            <span>{point.year}</span>
+          </button>
+        ))}
+      </div>
+      <dl className="mt-7 grid grid-cols-2 gap-3">
+        <div>
+          <dt>Monthly minimum wage</dt>
+          <dd>
+            {rupiah.format(p.monthly_wage_idr)}
+            <Source
+              href={p.sources.kemnaker.url}
+              label="Ministry of Manpower"
+              format="XLSX"
+            />
+          </dd>
         </div>
-        <p className="text-muted-foreground mt-2">
-          of {p.food} at the average traditional market price.
-        </p>
-        <div className="plot">
-          {trend.map((point) => (
-            <button
-              type="button"
-              key={point.year}
-              aria-label={`${point.year}, ${amount.format(point.kg)} kilograms`}
-              aria-pressed={point.year === p.year}
-              onClick={() => change({ year: point.year })}
-            >
-              <span
-                className="bar"
-                style={{ "--length": `${(point.kg / max) * 80}%` }}
-              >
-                <span>{amount.format(point.kg)}</span>
-              </span>
-              <span>{point.year}</span>
-            </button>
-          ))}
+        <div>
+          <dt>Average price per kg</dt>
+          <dd>
+            {rupiah.format(p.mean_price_idr_per_kg)}
+            <Source
+              href={p.sources.bank_indonesia.url}
+              label="Bank Indonesia"
+              format="JSON"
+            />
+          </dd>
         </div>
-      </CardContent>
-      <CardFooter>
-        <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-6">
-          <div>
-            <p className="text-muted-foreground text-xs">
-              Monthly minimum wage
-            </p>
-            <strong className="text-base font-medium sm:text-xl">
-              {rupiah.format(p.monthly_wage_idr)}
-            </strong>
-          </div>
-          <span className="text-muted-foreground text-xl">÷</span>
-          <div>
-            <p className="text-muted-foreground text-xs">
-              Average {p.food === "eggs" ? "egg" : p.food} price
-            </p>
-            <strong className="text-base font-medium sm:text-xl">
-              {rupiah.format(p.mean_price_idr_per_kg)} / kg
-            </strong>
-          </div>
-        </div>
-      </CardFooter>
-    </Card>
+      </dl>
+      <Method selected={p} />
+    </section>
   );
 };
+
+const Source = ({
+  href,
+  label,
+  format,
+}: {
+  href: string;
+  label: string;
+  format: string;
+}) => (
+  <a
+    className="source"
+    href={href}
+    target="_blank"
+    rel="noreferrer"
+    title={format}
+  >
+    {label}
+    <span className="sr-only"> {format}</span>
+    <ArrowUpRight aria-hidden="true" className="size-3.5" />
+  </a>
+);
+
+const Method = ({ selected }: Pick<Result, "selected">) => (
+  <Collapsible className="mt-4">
+    <CollapsibleTrigger render={<Button variant="ghost" className="-ml-2.5" />}>
+      Calculation and sources
+      <ChevronDown
+        data-icon="inline-end"
+        className="group-aria-expanded/button:rotate-180"
+      />
+    </CollapsibleTrigger>
+    <CollapsibleContent>
+      <div className="text-muted-foreground grid gap-3 pt-2 text-sm">
+        <p>
+          We divide the monthly minimum wage by the average of {selected.days}{" "}
+          daily prices at traditional markets. This assumes you spend the entire
+          wage on one food.
+        </p>
+        <p>
+          Only provinces with data for all eight years are included. Boundary
+          changes can affect comparisons.
+        </p>
+        <p>
+          Wage file SHA-256
+          <code className="block text-xs break-all">
+            {selected.sources.kemnaker.sha256}
+          </code>
+        </p>
+        <p>
+          Price file SHA-256
+          <code className="block text-xs break-all">
+            {selected.sources.bank_indonesia.sha256}
+          </code>
+        </p>
+        <a
+          className="w-fit underline underline-offset-4"
+          href={`${repository}/blob/main/docs/demo.md`}
+        >
+          Check the calculation on GitHub
+        </a>
+      </div>
+    </CollapsibleContent>
+  </Collapsible>
+);
 
 const Ranking = ({ data, change }: { data: Result; change: Change }) => {
   const { selected, ranking } = data;
   const [expanded, setExpanded] = useState(false);
   const place = ranking.findIndex((r) => r.code === selected.code);
-  const Arrow = expanded ? ChevronUp : ChevronDown;
+  const limit = place < 7 ? 7 : 6;
   return (
-    <Card className="min-w-0">
-      <CardHeader>
-        <CardTitle>
-          <h2>Province ranking</h2>
-        </CardTitle>
-        <CardDescription>
-          Kilograms of {selected.food} per monthly wage in {selected.year}
-        </CardDescription>
-      </CardHeader>
-      <CardContent id="ranking" className="flex-1">
-        {ranking.map(
-          (r, i) =>
-            (expanded || i < 6 || i === place || (place < 7 && i === 6)) && (
-              <button
-                type="button"
-                key={r.code}
-                className="rank"
-                aria-pressed={i === place}
-                onClick={() => change({ province: r.code })}
-              >
-                <span className="text-muted-foreground text-xs">
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-                <span>
-                  {r.province}
-                  <span
-                    className="strip"
-                    style={{ "--length": `${(r.kg / ranking[0].kg) * 100}%` }}
-                  />
-                </span>
-                <span>{amount.format(r.kg)}</span>
-              </button>
-            )
-        )}
-      </CardContent>
-      <CardFooter className="justify-center lg:min-h-[4.875rem]">
-        <Button
-          variant="ghost"
-          aria-expanded={expanded}
-          aria-controls="ranking"
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? "Show fewer provinces" : "Show all 34 provinces"}
-          <Arrow data-icon="inline-end" />
-        </Button>
-      </CardFooter>
-    </Card>
-  );
-};
-
-const Sources = ({ selected: p }: Result) => {
-  const { kemnaker, bank_indonesia: bank } = p.sources;
-  return (
-    <section id="sources" className="flex scroll-mt-6 flex-col gap-3 pt-3">
-      <h2 className="text-xl font-medium tracking-tight">
-        Check the calculation
-      </h2>
-      <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-        We divided the monthly minimum wage by the mean of {p.days} daily{" "}
-        {p.food === "eggs" ? "egg" : p.food} prices reported in {p.province} in{" "}
-        {p.year}. We used unrounded values for the calculation. This assumes the
-        entire wage goes to one food.
-      </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <a
-          className="source"
-          href={kemnaker.url}
-          target="_blank"
-          rel="noopener"
-        >
-          <span>Ministry of Manpower</span>
-          {p.year} minimum wage · XLSX
-          <ArrowUpRight />
-        </a>
-        <a className="source" href={bank.url} target="_blank" rel="noopener">
-          <span>Bank Indonesia · PIHPS</span>
-          {p.province} prices, {p.year} · JSON
-          <ArrowUpRight />
-        </a>
+    <section aria-labelledby="rank-title" className="min-w-0">
+      <div className="mb-2 flex items-baseline justify-between">
+        <h2 id="rank-title" className="text-lg font-medium tracking-tight">
+          Province ranking
+        </h2>
+        <span className="text-muted-foreground mr-8 text-sm">kg</span>
       </div>
-      <Collapsible>
-        <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
-          Source hashes and coverage
-          <ChevronDown data-icon="inline-end" />
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <div className="text-muted-foreground grid gap-2 text-sm">
-            <p>
-              Each SHA-256 hash identifies the file used for this snapshot. A
-              publisher can revise the file at the same URL.
-            </p>
-            <p>
-              Wage workbook{" "}
-              <code className="block break-all">{kemnaker.sha256}</code>
-            </p>
-            <p>
-              Price records{" "}
-              <code className="block break-all">{bank.sha256}</code>
-            </p>
-            <p>
-              The sample covers 34 provinces with data from 2018 through 2025.
-              It excludes four newer provinces. Boundary changes can affect
-              comparisons over time.
-            </p>
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
+      <div id="ranking">
+        {ranking.map((row, i) => {
+          const active = row.code === selected.code;
+          if (!expanded && i >= limit && !active) {
+            return null;
+          }
+          const Icon = active ? Check : ChevronRight;
+          return (
+            <button
+              type="button"
+              key={row.code}
+              className="rank"
+              aria-pressed={active}
+              onClick={() => change({ province: row.code })}
+            >
+              <span className="text-muted-foreground text-right text-xs">
+                {i + 1}
+              </span>
+              <span className="truncate">{row.province}</span>
+              <span>{amount.format(row.kg)}</span>
+              <Icon aria-hidden="true" className="size-4" />
+            </button>
+          );
+        })}
+      </div>
+      <Button
+        className="mt-2 -ml-2.5"
+        variant="ghost"
+        aria-expanded={expanded}
+        aria-controls="ranking"
+        onClick={() => setExpanded(!expanded)}
+      >
+        {expanded
+          ? "Show fewer provinces"
+          : `Show all ${ranking.length} provinces`}
+        <ChevronDown
+          data-icon="inline-end"
+          className="group-aria-expanded/button:rotate-180"
+        />
+      </Button>
     </section>
   );
 };
@@ -441,28 +433,19 @@ const Sources = ({ selected: p }: Result) => {
 export const App = () => {
   const [filters, setFilters] = useState(initialFilters);
   const data = explore(filters);
+  const link = shareUrl(filters);
   const change = (next: Partial<Filters>) => {
     const updated = { ...filters, ...next };
     history.replaceState(null, "", shareUrl(updated));
     setFilters(updated);
   };
   return (
-    <>
-      <Header {...data} />
-      <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:py-11 md:px-7">
-        <section className="flex flex-col gap-3">
-          <p className="text-muted-foreground flex items-center gap-2 font-mono text-xs font-medium tracking-widest uppercase">
-            <span className="flag" />
-            Indonesia / 2018 - 2025
-          </p>
-          <h1 className="text-4xl font-semibold tracking-tighter text-balance sm:text-5xl lg:text-6xl">
-            What can a minimum wage buy?
-          </h1>
-          <p className="text-muted-foreground">
-            Compare one month’s minimum wage with food prices in 34 Indonesian
-            provinces.
-          </p>
-        </section>
+    <div className="mx-auto max-w-6xl px-4 md:px-7">
+      <Header selected={data.selected} />
+      <main className="grid gap-6 py-6 sm:gap-8 sm:py-9">
+        <h1 className="text-2xl font-medium tracking-tight text-balance sm:text-3xl">
+          What can a monthly minimum wage buy in Indonesia?
+        </h1>
         <div className="controls">
           <FieldGroup>
             <Picker
@@ -484,32 +467,22 @@ export const App = () => {
               change={(year) => change({ year: Number(year) })}
             />
           </FieldGroup>
-          <CopyButton label="Copy link" text={shareUrl(filters)} />
+          <CopyButton icon={Link2} key={link} label="Copy link" text={link} />
         </div>
-        <div className="grid gap-5 tabular-nums has-aria-expanded:items-start lg:grid-cols-[1.7fr_1fr]">
+        <div className="grid items-start gap-8 tabular-nums lg:grid-cols-[1.7fr_1fr] lg:gap-16">
           <Trend data={data} change={change} />
           <Ranking data={data} change={change} />
         </div>
-        <Sources {...data} />
-        <Separator />
-        <footer className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 text-sm">
-          <span>
-            Built by{" "}
-            <a
-              className="underline underline-offset-4"
-              href="https://farissaifuddin.com"
-            >
-              Faris Saifuddin Wafiq
-            </a>
-          </span>
-          <a
-            className="inline-flex items-center gap-1 underline underline-offset-4"
-            href={`${repository}/blob/main/docs/demo.md`}
-          >
-            How it works <ArrowUpRight className="size-4" />
-          </a>
-        </footer>
       </main>
-    </>
+      <footer className="text-muted-foreground py-5 text-sm">
+        Built by{" "}
+        <a
+          className="underline underline-offset-4"
+          href="https://farissaifuddin.com"
+        >
+          Faris Saifuddin Wafiq
+        </a>
+      </footer>
+    </div>
   );
 };

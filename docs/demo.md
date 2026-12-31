@@ -13,7 +13,7 @@ Their mean was about Rp 16,005.60 per kilogram.
 Dividing the wage by the mean gives 337.18 kg.
 The chart shows 337.2 kg.
 
-1. Select **Sources** to find the wage workbook from the [Ministry of Manpower](https://satudata.kemnaker.go.id/) and the price records from [Bank Indonesia](https://www.bi.go.id/hargapangan/).
+1. Use the links below the chart to open the [Ministry of Manpower](https://satudata.kemnaker.go.id/) wage workbook and the [Bank Indonesia](https://www.bi.go.id/hargapangan/) price records.
 2. Find the provincial wage for the selected year.
 3. In the price records, use the food category for the selected province.
    Take the arithmetic mean of the reported daily values.
@@ -24,7 +24,7 @@ The chart shows 337.2 kg.
 The sample covers rice, eggs, chicken, beef, and sugar in the 34 provinces with data for every year from 2018 through 2025.
 It excludes four newer provinces.
 Changes in provincial boundaries can affect comparisons over time.
-Open **Source hashes and coverage** to check the SHA-256 hashes of the files used for the calculation.
+Open **Calculation and sources** to check the SHA-256 hashes of the files used for the calculation.
 Publishers can update files at the same URLs.
 
 ## Query the public MCP server
