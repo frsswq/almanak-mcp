@@ -41,6 +41,17 @@ export const AboutView = () => (
     </div>
 
     <section className="flex flex-col gap-2">
+      <h2 className="text-lg font-bold">Official sources</h2>
+      <p>
+        The figures come from official Indonesian publishers, such as the
+        Ministry of Investment, the Ministry of Manpower, Bank Indonesia, and
+        the Ministry of Finance. The sample uses more than 700 source files.
+        Exports include the SHA-256 hash of each source file, so you can check
+        that you have the same file.
+      </p>
+    </section>
+
+    <section className="flex flex-col gap-2">
       <h2 className="text-lg font-bold">New provinces in Papua</h2>
       <p>
         Four provinces were created in Papua in 2022. Most statistics count them
