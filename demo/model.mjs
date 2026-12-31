@@ -95,7 +95,9 @@ export const statistics = Object.fromEntries(
 export const questions = registry.questions.map((q) => q.id);
 
 const indicatorIds = Object.keys(statistics);
-const sourceCatalog = indicators._sources;
+const sourceCatalog = indicators._sources.map(([sha256, url, label, format]) => ({
+  label, format, url, sha256,
+}));
 
 /** @type {Record<string, number[]>} */
 const yearsByQuestion = {
@@ -111,40 +113,18 @@ const partialSets = Object.fromEntries(
 const invalidQuestionMessage = `Choose a question from: ${questions.join(", ")}.`;
 
 export function yearsFor(question) {
-  if (!Object.hasOwn(yearsByQuestion, question)) throw new InputError(invalidQuestionMessage);
+  if (!questions.includes(question)) throw new InputError(invalidQuestionMessage);
   return yearsByQuestion[question];
 }
 
 export function commonYears(x, y) {
-  const ySet = new Set(yearsFor(y));
-  return yearsFor(x).filter((year) => ySet.has(year));
-}
-
-function resolveSources(question, code, year) {
-  const { sources } = indicators[question];
-  const raw = sources[year];
-  const ids = Array.isArray(raw) ? raw : (raw?.[code] ?? []);
-  const entries = ids.map((idx) => {
-    const [sha256, url, label, format] = sourceCatalog[idx];
-    return { sha256, url, label, format };
-  });
-  const counts = new Map();
-  for (const item of entries) counts.set(item.label, (counts.get(item.label) ?? 0) + 1);
-  const seen = new Map();
-  return entries.map((item) => {
-    const total = counts.get(item.label) ?? 1;
-    const index = (seen.get(item.label) ?? 0) + 1;
-    seen.set(item.label, index);
-    return {
-      label: total > 1 ? `${item.label} (${index}/${total})` : item.label,
-      format: item.format,
-      url: item.url,
-      sha256: item.sha256,
-    };
-  });
+  const available = yearsFor(y);
+  return yearsFor(x).filter((year) => available.includes(year));
 }
 
 function statistic(question, code, year) {
+  const raw = indicators[question].sources[year];
+  const ids = Array.isArray(raw) ? raw : (raw?.[code] ?? []);
   const value = indicators[question].series[code][year];
   const spec = questionById[question];
   const note =
@@ -160,7 +140,7 @@ function statistic(question, code, year) {
     value,
     unit: statistics[question].unit,
     ...(note && { note }),
-    sources: resolveSources(question, code, year),
+    sources: ids.map((id) => sourceCatalog[id]),
   };
 }
 
@@ -194,8 +174,23 @@ function purchase(code, food, year) {
   };
 }
 
-const getDatum = (question, code, food, year) =>
-  question === "food" ? purchase(code, food, year) : statistic(question, code, year);
+function getDatum(question, code, food, year) {
+  if (question === "food") return purchase(code, food, year);
+  const row = statistic(question, code, year);
+  // Only display labels need numbering. SQL stores the original source names.
+  row.sources = row.sources.map((s) => ({ ...s }));
+  if (row.sources.length < 2) return row;
+  const byLabel = new Map();
+  for (const item of row.sources) {
+    if (!byLabel.has(item.label)) byLabel.set(item.label, []);
+    byLabel.get(item.label).push(item);
+  }
+  for (const items of byLabel.values()) {
+    if (items.length === 1) continue;
+    for (const [i, item] of items.entries()) item.label += ` (${i + 1}/${items.length})`;
+  }
+  return row;
+}
 
 // The food changes only the food question, so all others share one cache entry.
 const foodKey = (question, food) => (question === "food" ? food : "rice");
@@ -312,7 +307,7 @@ export function dossier({ province, year, food = "rice" }) {
   return { code, province: provinces[code], year, food, items };
 }
 
-export const publicTables = memo(() => {
+function buildPublicTables() {
   const sourceMap = new Map();
   const addSource = (label, format, sha256, url) => {
     if (!sourceMap.has(sha256))
@@ -356,7 +351,7 @@ export const publicTables = memo(() => {
       for (const code of provinceCodes) {
         const row = statistic(name, code, year);
         for (const s of row.sources) {
-          addSource(s.label.replace(/ \(\d+\/\d+\)$/u, ""), s.format, s.sha256, s.url);
+          addSource(s.label, s.format, s.sha256, s.url);
           indicatorSources.push({
             province_code: code,
             year,
@@ -384,4 +379,8 @@ export const publicTables = memo(() => {
     indicator_sources: indicatorSources,
     sources: [...sourceMap.values()].sort((a, b) => a.source_sha256.localeCompare(b.source_sha256)),
   };
-});
+}
+
+/** @type {ReturnType<typeof buildPublicTables> | undefined} */
+let tables;
+export const publicTables = () => (tables ??= buildPublicTables());

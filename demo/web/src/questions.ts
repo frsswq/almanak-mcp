@@ -260,17 +260,10 @@ export const shareUrl = (filters: Filters) => {
   const url = new URL(location.href);
   url.hash = "";
   const params = new URLSearchParams();
-  if (filters.mode === "about") {
-    params.set("view", "about");
-  } else if (filters.mode === "map") {
-    params.set("question", filters.question);
-    params.set("province", filters.province);
-    if (filters.question === "food") {
-      params.set("food", filters.food);
-    }
-    params.set("year", String(filters.year));
-  } else if (filters.mode === "compare") {
-    params.set("view", "compare");
+  if (filters.mode !== "map") {
+    params.set("view", filters.mode);
+  }
+  if (filters.mode === "compare") {
     params.set("x", filters.x);
     params.set("y", filters.y);
     if (filters.x === "food") {
@@ -285,8 +278,7 @@ export const shareUrl = (filters: Filters) => {
     if (filters.scale === "log") {
       params.set("scale", "log");
     }
-  } else {
-    params.set("view", filters.mode);
+  } else if (filters.mode !== "about") {
     params.set("question", filters.question);
     params.set("province", filters.province);
     if (filters.question === "food") {
@@ -300,6 +292,7 @@ export const shareUrl = (filters: Filters) => {
         params.set("food", filters.food);
       }
     } else if (
+      filters.mode === "sql" &&
       filters.sql !== defaultSql &&
       filters.sql.length <= maxSharedSql
     ) {

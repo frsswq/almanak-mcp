@@ -620,7 +620,9 @@ test("Property: SQL CSV export preserves duplicate columns and special chars; do
     const rows = Array.from({ length: nrows }, () =>
       Array.from({ length: ncols }, () => cells[Math.floor(rand() * cells.length)]),
     );
-    const exp = exportSqlResult({ sql: "SELECT 1", columns, rows });
+    const sql = `SELECT ${i} AS "query, number"`;
+    const exp = exportSqlResult({ sql, columns, rows });
+    assert.equal(JSON.parse(exp.json).sql, sql);
     const parsed = parseCsv(exp.csv);
     assert.deepEqual(parsed[0], columns);
     assert.equal(parsed.length, nrows + 1);
@@ -753,6 +755,15 @@ test("Property: indicator_sources has every source of each indicator row", () =>
     const { indicator: question, year, province_code: province } = row;
     const { sources } = answer({ question, year, province }).selected;
     const linked = (bySlot.get(`${question}:${year}:${province}`) ?? []).map((r) => r.source_sha256);
+    const refs = indicators[question].sources[year];
+    const ids = Array.isArray(refs) ? refs : (refs[province] ?? []);
+    const raw = ids.map((id) => indicators._sources[id]);
+    assert.deepEqual(linked, raw.map(([sha]) => sha));
+    for (const [i, [sha, url, label, format]] of raw.entries()) {
+      const same = raw.filter((s) => s[2] === label);
+      const suffix = same.length > 1 ? ` (${same.indexOf(raw[i]) + 1}/${same.length})` : "";
+      assert.deepEqual(sources[i], { label: label + suffix, format, url, sha256: sha });
+    }
     assert.deepEqual(linked, sources.map((s) => s.sha256));
     assert.equal(new Set(linked).size, linked.length);
     assert.ok(linked.every((sha) => known.has(sha)));
@@ -762,4 +773,49 @@ test("Property: indicator_sources has every source of each indicator row", () =>
   }
   assert.ok(several > 1000);
   assert.equal(tables.indicator_sources.length, total);
+});
+
+test("Statistic tools reject non-string IDs without coercing them", async () => {
+  for (const name of ["rank_by_statistic", "province_statistic"]) {
+    for (const id of Object.keys(statistics)) {
+      for (const statistic of [[id], { toString: id }, null, 1]) {
+        const args = { statistic, year: yearsFor(id)[0] };
+        if (name === "province_statistic") args.province = "3100";
+        const { result } = await rpc("tools/call", { name, arguments: args });
+        assert.equal(result.isError, true);
+        assert.throws(() => yearsFor(statistic), /Choose a question/);
+      }
+    }
+  }
+});
+
+test("Tick bounds hold at rounding boundaries and with one label", () => {
+  for (let power = -323; power <= 307; power++) {
+    const min = 10 ** power;
+    for (const count of [1, 2, 3, 4, 5, 7, 8, 10]) {
+      for (const ratio of [1 + Number.EPSILON, 1 + 1e-9, 1.01, 1.2, 2, 10]) {
+        const max = min * ratio;
+        if (min === max) continue;
+        const ticks = logTicks(min, max, count);
+        assert.ok(ticks.length >= Math.min(2, count) && ticks.length <= count);
+        assert.ok(ticks.every((x, i) => x >= min && x <= max && (!i || x > ticks[i - 1])));
+        const linear = linearTicks(max, count);
+        assert.equal(linear[0], 0);
+        assert.ok(linear.length <= count + 1);
+        assert.ok(linear.every((x, i) => x <= max && (!i || x > linear[i - 1])));
+      }
+      const max = min * (1 - Number.EPSILON);
+      assert.ok(linearTicks(max, count).every((x) => x <= max));
+    }
+  }
+  assert.deepEqual(logTicks(1, Infinity, 3), []);
+  assert.deepEqual(linearTicks(1, Infinity), []);
+});
+
+test("Per-person and population rates use consistent units in all views", () => {
+  for (const q of registry.questions) {
+    if (!/\/person|people/.test(q.unit)) continue;
+    for (const field of ["label", "title", "statTitle", "unitPhrase", "measureLabel", "example"])
+      assert.doesNotMatch(q[field], /\bresidents?\b/i, q.id + "." + field);
+  }
 });

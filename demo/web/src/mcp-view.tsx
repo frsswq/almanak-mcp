@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 import { CopyButton } from "./copy-button";
-import { GroupedSearchPicker, Picker, SearchPicker } from "./picker";
+import { Picker, SearchPicker } from "./picker";
 import type { Client, Filters, Question, Statistic, Tool } from "./questions";
 import {
   clients,
@@ -195,7 +195,7 @@ const ToolPickers = ({
         }}
       />
       {usesStatistic(tool) && (
-        <GroupedSearchPicker
+        <SearchPicker
           label="Statistic"
           value={question}
           groups={statisticGroups}

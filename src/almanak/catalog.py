@@ -44,10 +44,14 @@ class Catalog:
         self.storage = storage
         self.tables = tables
         self.root_dir = root_dir
-        self._by_view = {spec.view_name: spec for spec in tables.values()}
+        views = {spec.view_name: spec for spec in tables.values()}
         # SQL names ignore case, so two views that differ only in case replace each other.
-        if len({view.lower() for view in self._by_view}) != len(tables):
+        if len({view.lower() for view in views}) != len(tables):
             raise ValueError("Two catalog tables have the same SQL view name.")
+        for name in views.keys() & tables.keys():
+            if views[name] is not tables[name]:
+                raise ValueError(f"SQL view '{name}' names another catalog table.")
+        self._lookup = tables | views
 
     @property
     def default_curated_dir(self) -> Path:
@@ -60,11 +64,9 @@ class Catalog:
         return specs
 
     def get_table(self, name: str) -> TableSpec:
-        if name in self.tables:
-            return self.tables[name]
-        if name in self._by_view:
-            return self._by_view[name]
-        available = ", ".join(sorted(self.tables.keys()))
+        if name in self._lookup:
+            return self._lookup[name]
+        available = ", ".join(sorted(self.tables))
         raise KeyError(f"Unknown table '{name}'. Available tables: {available}")
 
     def resolve_local_path(self, name: str, curated_dir: Path | None = None) -> Path:
@@ -86,10 +88,26 @@ class Catalog:
         return str(self.resolve_local_path(name, curated_dir=curated_dir))
 
 
+class _CatalogLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        # PyYAML otherwise keeps only the last occurrence of a key.
+        keys = set()
+        for key, _ in node.value:
+            if key.tag == "tag:yaml.org,2002:merge":
+                continue
+            name = self.construct_object(key)
+            if name in keys:
+                raise yaml.YAMLError(f"Duplicate key {name!r} at {key.start_mark}")
+            keys.add(name)
+        return super().construct_mapping(node, deep)
+
+
 def load_catalog(catalog_path: Path | str | None = None) -> Catalog:
     path = Path(catalog_path) if catalog_path is not None else Path.cwd() / "catalog.yaml"
     try:
-        return _parse_catalog(yaml.safe_load(path.read_text(encoding="utf-8")), path)
+        return _parse_catalog(
+            yaml.load(path.read_text(encoding="utf-8"), Loader=_CatalogLoader), path
+        )
     except (yaml.YAMLError, AttributeError, KeyError, TypeError) as exc:
         raise ValueError(f"Invalid catalog in {path}. {type(exc).__name__}: {exc}") from exc
 

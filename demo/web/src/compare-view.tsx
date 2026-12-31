@@ -7,7 +7,7 @@ import { exportComparison, exportDossier } from "../../export.mjs";
 import { commonYears, compare, dossier } from "../../model.mjs";
 import { CopyButton } from "./copy-button";
 import { ExportDialog } from "./export-dialog";
-import { GroupedSearchPicker, Picker, SearchPicker } from "./picker";
+import { Picker, SearchPicker } from "./picker";
 import type { Filters, Question, Source } from "./questions";
 import {
   allQuestions,
@@ -233,7 +233,7 @@ export const CompareView = ({
       </div>
 
       <div className="workbench-controls">
-        <GroupedSearchPicker
+        <SearchPicker
           label="X axis"
           value={x}
           groups={questionGroups}
@@ -247,7 +247,7 @@ export const CompareView = ({
             change={(value) => change({ xFood: value })}
           />
         )}
-        <GroupedSearchPicker
+        <SearchPicker
           label="Y axis"
           value={y}
           groups={questionGroups}

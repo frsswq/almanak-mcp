@@ -163,6 +163,21 @@ manifests:
             missing = await client.call_tool("describe_table", {"table": "documents.missing"})
             self.assertTrue(missing.is_error)
 
+    async def test_export_collision_keeps_the_original_file(self):
+        with patch("almanak.mcp_server.uuid4") as uuid:
+            uuid.return_value.hex = "collision"
+            async with Client(self.server) as client:
+                for fmt in ("csv", "parquet"):
+                    args = {"sql": "SELECT 1 AS id", "file_format": fmt}
+                    first = await client.call_tool("export_query", args)
+                    path = Path(first.structured_content["file"])
+                    original = path.read_bytes()
+                    for sql in ("SELECT 2 AS id", "SELECT 'abc' AS txt"):
+                        args["sql"] = sql
+                        result = await client.call_tool("export_query", args)
+                        self.assertTrue(result.is_error)
+                        self.assertEqual(path.read_bytes(), original)
+
     async def test_read_limits_and_exports(self):
         secret = self.root / "unlisted.txt"
         secret.write_text("unlisted")

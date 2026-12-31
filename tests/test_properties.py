@@ -157,6 +157,17 @@ class PropertyTests(unittest.TestCase):
             self.assertLessEqual(len(json.dumps(actual)), MAX_CHARS)
             self.assertLessEqual(len(actual["rows"]), limit)
 
+        # Vary the row width on both sides of the first batch and hit the budget exactly.
+        for split in (1, 31, 32, 33, 64):
+            sql = f"SELECT repeat('é', IF(i < {split}, 1, 100)) AS txt FROM range(80) t(i)"
+            rows = con.execute(sql).fetchall()
+            budget = len(json.dumps({"columns": ["txt"], "rows": rows[:split], "truncated": False}))
+            for delta in (-1, 0, 1):
+                with patch("almanak.mcp_server.MAX_CHARS", budget + delta):
+                    output = _rows(con.execute(sql), 80)
+                self.assertEqual(len(output["rows"]), split - (delta < 0))
+                self.assertTrue(output["truncated"])
+
         # Special float past limit or past MAX_CHARS must not raise; inside kept rows must raise.
         with self.assertRaises(ValueError):
             _rows(con.execute("SELECT 'inf'::DOUBLE AS x"), 10)
@@ -361,11 +372,15 @@ class PropertyTests(unittest.TestCase):
                 term = "".join(rng.choices("iks.-_a", k=rng.randint(2, 4)))
                 hits = vault.search_docs(term, limit=600)
                 expected = vault.con.execute(
-                    "SELECT source_sha256 FROM documents__pages "
+                    "SELECT source_sha256, LOWER(page_text) FROM documents__pages "
                     "WHERE CONTAINS(LOWER(page_text), ?) ORDER BY 1",
                     [term],
                 ).fetchall()
-                self.assertEqual(sorted(hits["source_sha256"]), [row[0] for row in expected], term)
+                self.assertEqual(
+                    sorted(hits.select("source_sha256", "match_score").rows()),
+                    [(sha, text.count(term)) for sha, text in expected],
+                    term,
+                )
                 keys = hits.select(-pl.col("match_score"), "filename", "source_sha256").rows()
                 self.assertEqual(keys, sorted(keys))
 
@@ -471,6 +486,30 @@ class PropertyTests(unittest.TestCase):
             args = ["--catalog", str(self.catalog_path), "--curated-dir", str(self.root), "mcp"]
             self.assertEqual(main(args), 1)
         self.assertIn("pages.parquet", errors.getvalue())
+
+    def test_catalog_names_round_trip_or_fail_before_open(self):
+        for name in ("a", "quoted name", "a__b", "a.b"):
+            for section in ("dimensions", "manifests"):
+                self.catalog_path.write_text(
+                    f"vault_name: v\n{section}:\n  {name}: {{path: x}}\n  '{name}': {{path: y}}\n"
+                )
+                with self.subTest(name=name, section=section), self.assertRaises(ValueError):
+                    load_catalog(self.catalog_path)
+
+            # A SQL alias can also be another table's qualified name.
+            for second in (f"{name}__b", f"{name}__other"):
+                self.catalog_path.write_text(
+                    f"vault_name: v\ndomains:\n  {name}: {{tables: {{b.c: {{path: x}}}}}}\n"
+                    f"  {second}: {{tables: {{c: {{path: y}}}}}}\n"
+                )
+                if second == f"{name}__b":
+                    with self.assertRaises(ValueError):
+                        load_catalog(self.catalog_path)
+                else:
+                    catalog = load_catalog(self.catalog_path)
+                    for table in catalog.list_tables():
+                        self.assertIs(catalog.get_table(table.view_name), table)
+                        self.assertIs(catalog.get_table(table.qualified_name), table)
 
     def test_folder_names_are_not_patterns(self):
         pages = (self.root / "pages.parquet").read_bytes()

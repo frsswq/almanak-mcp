@@ -127,7 +127,7 @@ function run(spec, args) {
 }
 
 function describe(name, { statistic: id, province = "3100", year }) {
-  if (!Object.hasOwn(statistics, id))
+  if (!statisticIds.includes(id))
     throw new InputError(`Choose a statistic from: ${statisticIds.join(", ")}.`);
   const { title, unit, method } = statistics[id];
   const { selected, trend, ranking } = answer({ question: id, province, year });

@@ -36,15 +36,7 @@ const pack = (filename, columns, records, sources, payload) => ({
 
 export function exportQuestion({ question, province, food = "rice", year }) {
   const result = answer({ question, province, food, year });
-  const sorted = [...result.all].sort((a, b) =>
-    a.rank === b.rank
-      ? a.code.localeCompare(b.code)
-      : a.rank === null
-        ? 1
-        : b.rank === null
-          ? -1
-          : a.rank - b.rank,
-  );
+  const sorted = [...result.ranking, ...result.all.filter((p) => p.rank === null)];
   const sources = sorted.flatMap((p) => p.sources);
   if (question === "food") {
     const columns = [

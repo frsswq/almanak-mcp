@@ -36,7 +36,7 @@ def _session(vault: Vault) -> Generator[Vault]:
     timer.start()
     try:
         yield session
-    except (duckdb.Error, pl.exceptions.PolarsError, TypeError, ValueError) as exc:
+    except (duckdb.Error, pl.exceptions.PolarsError, OSError, TypeError, ValueError) as exc:
         raise ToolError(str(exc)) from exc
     finally:
         timer.cancel()
@@ -68,24 +68,32 @@ def _rows(result: duckdb.DuckDBPyConnection, limit: int) -> dict[str, Any]:
     remaining = MAX_CHARS - len(json.dumps(output))
     if remaining < 0:
         raise ToolError("Column names exceed the response limit. Use shorter aliases.")
-    fetched = result.fetchall()
-    if len(fetched) > limit:
-        output["truncated"] = True
-        fetched = fetched[:limit]
-    try:
-        encoded = json.dumps(fetched, default=str, allow_nan=False)
-        if len(encoded) - 2 <= remaining:
-            output["rows"] = json.loads(encoded)
+    # Each encoded batch costs two brackets or the comma and space between batches.
+    rows = output["rows"]
+    remaining += 2
+    size = 32
+    while len(rows) < limit:
+        batch = result.fetchmany(min(size, limit - len(rows)))
+        if not batch:
             return output
-    except ValueError:
-        pass
-    for row in fetched:
-        data = json.dumps(row, default=str, allow_nan=False)
-        remaining -= len(data) + (2 if output["rows"] else 0)
-        if remaining < 0:
-            output["truncated"] = True
-            break
-        output["rows"].append(json.loads(data))
+        try:
+            encoded = json.dumps(batch, default=str, allow_nan=False)
+            if len(encoded) <= remaining:
+                rows.extend(json.loads(encoded))
+                remaining -= len(encoded)
+                size = max(1, remaining * len(batch) // len(encoded))
+                continue
+        except ValueError:
+            # A non-finite value past the cutoff must not spoil an earlier row.
+            pass
+        for row in batch:
+            data = json.dumps(row, default=str, allow_nan=False)
+            remaining -= len(data) + 2
+            if remaining < 0:
+                output["truncated"] = True
+                return output
+            rows.append(json.loads(data))
+    output["truncated"] = result.fetchone() is not None
     return output
 
 
@@ -181,8 +189,9 @@ def create_server(vault: Vault, export_dir: Path | None = None) -> MCPServer:
             folder = export_dir or Path.home() / "almanak-exports"
             folder.mkdir(parents=True, exist_ok=True)
             path = folder / f"almanak_{uuid4().hex}.{file_format}"
+            output = path.open("xb")
             try:
-                with path.open("xb") as output:
+                with output:
                     if file_format == "csv":
                         rows.write_csv(output)
                     else:

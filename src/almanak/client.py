@@ -120,7 +120,8 @@ class Vault:
         return pl.scan_parquet(path, glob=False)
 
     def sql(self, query: str, params: list[Any] | None = None) -> pl.DataFrame:
-        self._open_remote(query)
+        if self._remote:
+            self._open_remote(query)
         rel = self.con.sql(query) if params is None else self.con.sql(query, params=params)
         return _relation_to_polars(rel)
 
@@ -160,19 +161,23 @@ class Vault:
             meta_params.append(doc_type.upper())
 
         for term in terms:
-            # A pattern that starts with [iIİ] scans slowly, so first look for the rest of the term.
-            meta_clauses.append(
-                "CASE WHEN regexp_matches(page_text, ?) THEN regexp_matches(page_text, ?) "
-                "ELSE false END"
-            )
-            meta_params.extend([_any_case(term.lstrip("i") or term), _any_case(term)])
+            # RE2 scans slowly when the first character class includes İ.
+            suffix = term.lstrip("i")
+            if suffix and suffix != term:
+                meta_clauses.append(
+                    "CASE WHEN regexp_matches(page_text, ?) THEN regexp_matches(page_text, ?) "
+                    "ELSE false END"
+                )
+                meta_params.append(_any_case(suffix))
+            else:
+                meta_clauses.append("regexp_matches(page_text, ?)")
+            meta_params.append(_any_case(term))
 
-        score_parts = [
-            "(LENGTH(lower_text) - LENGTH(REPLACE(lower_text, ?, ''))) / ?" for _ in terms
-        ]
-        score_params: list[Any] = []
-        for term in terms:
-            score_params.extend([term, len(term)])
+        # Terms are ASCII, so the bytes removed also count the characters removed.
+        score = " + ".join(
+            "(strlen(lower_text) - strlen(REPLACE(lower_text, ?, ''))) / ?" for _ in terms
+        )
+        score_params = [param for term in terms for param in (term, len(term))]
 
         sql = f"""
             WITH candidates AS (
@@ -184,7 +189,7 @@ class Vault:
             )
             SELECT
                 ticker, entity_id, year, doc_type, filename, page_num, source_sha256,
-                CAST({" + ".join(score_parts)} AS INTEGER) AS match_score,
+                CAST({score} AS INTEGER) AS match_score,
                 TRIM(
                     SUBSTR(
                         REPLACE(REPLACE(page_text, CHR(10), ' '), CHR(13), ' '),
@@ -216,6 +221,5 @@ def open_vault(
     catalog_path: Path | str | None = None,
     hf_token: str | None = None,
 ) -> Vault:
-    catalog = load_catalog(catalog_path)
-    resolved_dir = Path(curated_dir) if curated_dir is not None else catalog.default_curated_dir
-    return Vault(catalog, mode=mode, curated_dir=resolved_dir, hf_token=hf_token)
+    folder = Path(curated_dir) if curated_dir is not None else None
+    return Vault(load_catalog(catalog_path), mode=mode, curated_dir=folder, hf_token=hf_token)

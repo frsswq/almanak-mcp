@@ -78,86 +78,15 @@ export const Picker = ({
   );
 };
 
-/** A picker with a search field, for lists too long to scan. */
-export const SearchPicker = ({
-  label,
-  hideLabel = false,
-  value,
-  items,
-  change,
-}: PickerProps) => {
-  const id = useId();
-  const labelId = `${id}-label`;
-  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
-  const [query, setQuery] = useState("");
-  return (
-    <Field>
-      <FieldLabel
-        id={labelId}
-        htmlFor={id}
-        className={hideLabel ? "sr-only" : undefined}
-      >
-        {label}
-      </FieldLabel>
-      <Combobox
-        autoHighlight="always"
-        itemToLabel={(item: string) =>
-          items.find((option) => option.value === item)?.label ?? item
-        }
-        query={query}
-        value={value}
-        onOpenChange={(open) => {
-          if (open) {
-            setQuery("");
-          }
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) {
-            trigger?.focus();
-          }
-        }}
-        onQueryChange={setQuery}
-        onValueChange={(next) => {
-          if (next) {
-            change(next);
-          }
-        }}
-      >
-        <ComboboxTrigger
-          ref={setTrigger}
-          id={id}
-          aria-labelledby={`${labelId} ${id}`}
-          className="w-full justify-between"
-          render={<Button variant="outline" />}
-        >
-          <span className="truncate font-normal">
-            <ComboboxValue />
-          </span>
-        </ComboboxTrigger>
-        <ComboboxContent anchor={trigger}>
-          <ComboboxInput
-            autoFocus
-            aria-label={`Search ${label.toLowerCase()}`}
-            placeholder="Search"
-            showTrigger={false}
-          />
-          <ComboboxEmpty>No matches</ComboboxEmpty>
-          <ComboboxList>
-            {items.map((item) => (
-              <ComboboxItem
-                key={item.value}
-                value={item.value}
-                label={item.label}
-              >
-                {item.label}
-              </ComboboxItem>
-            ))}
-          </ComboboxList>
-        </ComboboxContent>
-      </Combobox>
-    </Field>
-  );
-};
+type SearchOptions =
+  | { items: PickerProps["items"]; groups?: never }
+  | { groups: OptionGroup[]; items?: never };
+
+const renderItem = (item: PickerProps["items"][number]) => (
+  <ComboboxItem key={item.value} value={item.value} label={item.label}>
+    {item.label}
+  </ComboboxItem>
+);
 
 const filterGroups = (groups: OptionGroup[], rawQuery: string) => {
   const needle = rawQuery.trim().toLowerCase();
@@ -178,43 +107,35 @@ const filterGroups = (groups: OptionGroup[], rawQuery: string) => {
     .filter((group) => group.items.length > 0);
 };
 
-const labelFromGroups = (groups: OptionGroup[], value: string) => {
-  for (const group of groups) {
-    const match = group.items.find((item) => item.value === value);
-    if (match) {
-      return match.label;
-    }
-  }
-  return value;
-};
-
-/** The search and list behavior that both grouped pickers share. */
-const GroupedCombobox = ({
+const SearchCombobox = ({
   value,
+  items,
   groups,
   change,
   searchLabel,
   placeholder,
   className,
   children,
-}: {
+}: SearchOptions & {
   value: string;
-  groups: OptionGroup[];
   change: (value: string) => void;
   searchLabel: string;
   placeholder: string;
-  className: string;
+  className?: string;
   children: (ref: (element: HTMLButtonElement | null) => void) => ReactNode;
 }) => {
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const [query, setQuery] = useState("");
-  const visibleGroups = filterGroups(groups, query);
+  const options = items ?? groups.flatMap((group) => group.items);
+  const visibleGroups = groups && filterGroups(groups, query);
 
   return (
     <Combobox
       autoHighlight="always"
-      filter={() => true}
-      itemToLabel={(item: string) => labelFromGroups(groups, item)}
+      filter={groups ? () => true : undefined}
+      itemToLabel={(item: string) =>
+        options.find((option) => option.value === item)?.label ?? item
+      }
       query={query}
       value={value}
       onOpenChange={(open) => {
@@ -242,26 +163,20 @@ const GroupedCombobox = ({
           placeholder={placeholder}
           showTrigger={false}
         />
-        {visibleGroups.length === 0 && (
+        {items && <ComboboxEmpty>No matches</ComboboxEmpty>}
+        {visibleGroups?.length === 0 && (
           <div className="text-muted-foreground py-2 text-center text-sm">
             No matches
           </div>
         )}
         <ComboboxList>
-          {visibleGroups.map((group, index) => (
+          {items?.map(renderItem)}
+          {visibleGroups?.map((group, index) => (
             <Fragment key={group.id}>
               {index > 0 && <ComboboxSeparator />}
               <ComboboxGroup>
                 <ComboboxLabel>{group.label}</ComboboxLabel>
-                {group.items.map((item) => (
-                  <ComboboxItem
-                    key={item.value}
-                    value={item.value}
-                    label={item.label}
-                  >
-                    {item.label}
-                  </ComboboxItem>
-                ))}
+                {group.items.map(renderItem)}
               </ComboboxGroup>
             </Fragment>
           ))}
@@ -271,28 +186,27 @@ const GroupedCombobox = ({
   );
 };
 
-/** A grouped, searchable picker for question and indicator lists. */
-export const GroupedSearchPicker = ({
+export const SearchPicker = ({
   label,
+  hideLabel,
   ...picker
-}: {
-  label: string;
-  value: string;
-  groups: OptionGroup[];
-  change: (value: string) => void;
-}) => {
+}: Omit<PickerProps, "items"> & SearchOptions) => {
   const id = useId();
   const labelId = `${id}-label`;
   return (
     <Field>
-      <FieldLabel id={labelId} htmlFor={id}>
+      <FieldLabel
+        id={labelId}
+        htmlFor={id}
+        className={hideLabel ? "sr-only" : undefined}
+      >
         {label}
       </FieldLabel>
-      <GroupedCombobox
+      <SearchCombobox
         {...picker}
         searchLabel={`Search ${label.toLowerCase()}`}
         placeholder="Search"
-        className="min-w-64"
+        className={picker.groups ? "min-w-64" : undefined}
       >
         {(ref) => (
           <ComboboxTrigger
@@ -307,7 +221,7 @@ export const GroupedSearchPicker = ({
             </span>
           </ComboboxTrigger>
         )}
-      </GroupedCombobox>
+      </SearchCombobox>
     </Field>
   );
 };
@@ -324,7 +238,7 @@ export const QuestionTabPicker = ({
   groups: OptionGroup[];
   change: (value: string) => void;
 }) => (
-  <GroupedCombobox
+  <SearchCombobox
     {...picker}
     searchLabel="Search questions"
     placeholder="Search questions"
@@ -340,5 +254,5 @@ export const QuestionTabPicker = ({
         <span className="mr-1">{triggerLabel}</span>
       </ComboboxTrigger>
     )}
-  </GroupedCombobox>
+  </SearchCombobox>
 );
