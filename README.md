@@ -52,10 +52,39 @@ Replace `codex` in the examples with `pi`, `claude`, `antigravity`, `grok`, `gem
 ## Use the Indonesian data
 
 The full dataset is invite-only.
-Message me first, then sign in to Hugging Face and [request access](https://huggingface.co/datasets/frsswq/almanak).
-The dataset owner reviews each request.
+Message me and say what you want to use it for.
 While you wait, [try the public demo](#try-the-public-demo).
 
+You can use the data in two ways:
+
+- [Hosted server](#hosted-server): the easy way. Add one URL and your key. There is nothing to download.
+- [Local copy](#local-copy): download the tables from Hugging Face and run the server on your computer. You can also export files, and your queries stay private.
+
+### Hosted server
+
+I send you a personal key.
+Keep it private.
+
+For Claude Code:
+
+```sh
+claude mcp add --scope user --transport http almanak https://mcp.farissaifuddin.com/mcp --header "Authorization: Bearer YOUR_KEY"
+```
+
+For Codex, set `ALMANAK_KEY` to your key in the shell that starts Codex:
+
+```sh
+codex mcp add almanak --url https://mcp.farissaifuddin.com/mcp --bearer-token-env-var ALMANAK_KEY
+```
+
+For other clients, add the URL as a Streamable HTTP server with the header `Authorization: Bearer YOUR_KEY`.
+
+Each key has a daily query limit.
+The server logs your tool calls, including the SQL text, and keeps them for 90 days.
+
+### Local copy
+
+Sign in to Hugging Face and [request access](https://huggingface.co/datasets/frsswq/almanak).
 After approval, use the same account to download the data and register your client.
 
 ```sh
