@@ -558,15 +558,26 @@ dd {
     min-height: 0;
     pointer-events: none;
   }
-  .map[data-zoomed="true"] ~ :is(.legend, .answer) {
+  .map[data-zoomed="true"] ~ .legend {
     color: var(--foreground);
     pointer-events: none;
   }
-  .map[data-zoomed="true"] ~ .answer .text-muted-foreground {
-    color: var(--foreground);
-  }
   .figure {
     font-size: clamp(2.75rem, 8vh, 4rem);
+  }
+  /* The zoomed map fills its frame, so the answer moves to one row below it. */
+  .map[data-zoomed="true"] ~ .answer {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.75rem;
+    align-items: baseline;
+    margin-top: 0.75rem;
+    pointer-events: auto;
+  }
+  .map[data-zoomed="true"] ~ .answer .figure {
+    margin-block: 0;
+    font-size: 1.75rem;
   }
   .bottom {
     grid-template-columns: minmax(0, 1fr) auto;
