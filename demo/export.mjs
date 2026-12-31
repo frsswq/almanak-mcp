@@ -227,7 +227,7 @@ export function exportDossier({ province, compareProvince = "", year, food = "ri
   );
   const suffix = list.map((e) => e.code).join("-vs-");
   return {
-    filename: `almanak-dossier-${suffix}-${year}`,
+    filename: `almanak-provinces-${suffix}-${year}`,
     csv: toCsv(columns, records),
     json: JSON.stringify(
       {

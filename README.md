@@ -9,17 +9,18 @@ Your assistant can inspect tables, run read-only SQL, search document pages, tra
 
 ## Try the public demo
 
-[Open the map of Indonesia](https://almanak.farissaifuddin.com/) to compare 34 provinces across six official datasets, run read-only browser SQL, or call the public MCP server directly:
+[Open the map of Indonesia](https://almanak.farissaifuddin.com/) to compare 34 provinces, query the data with SQL, or connect the public MCP server:
 
 - [How much food does a monthly minimum wage buy?](https://almanak.farissaifuddin.com/?question=food&province=3100&food=rice&year=2025)
 - [Which provinces attract foreign investment?](https://almanak.farissaifuddin.com/?question=investment&province=7200&year=2025)
 - [Where do forest and land fires burn the most?](https://almanak.farissaifuddin.com/?question=fires&province=6200&year=2015)
 - [Where do the most workers lose their jobs?](https://almanak.farissaifuddin.com/?question=layoffs&province=3200&year=2025)
-- [Where are subsidized FLPP homes built?](https://almanak.farissaifuddin.com/?question=housing&province=3200&year=2025)
+- [Where do the most subsidized home loans go?](https://almanak.farissaifuddin.com/?question=housing&province=3200&year=2025)
 - [How much central funding reaches each province?](https://almanak.farissaifuddin.com/?question=transfers&province=3500&year=2025)
 - [Compare foreign investment and layoffs across provinces](https://almanak.farissaifuddin.com/?view=compare&x=investment&y=layoffs&province=7200&year=2025)
 
-Each result links to its official source and SHA-256 hash, and can be exported as CSV or JSON.
+Each result links to its official source.
+You can export it as CSV or JSON with the SHA-256 hashes of the source files.
 You can use the website without an account or installation.
 
 To ask an AI assistant, add `https://almanak.farissaifuddin.com/mcp` as a Streamable HTTP server.

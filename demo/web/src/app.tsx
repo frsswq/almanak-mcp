@@ -1,5 +1,5 @@
 import { ArrowUpRight, Link2 } from "lucide-react";
-import { lazy, Suspense, useEffect, useId, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -10,20 +10,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 import { exportQuestion } from "../../export.mjs";
-import { answer, commonYears, yearsFor } from "../../model.mjs";
+import { answer, yearsFor } from "../../model.mjs";
 import { CopyButton } from "./copy-button";
 import { ExportDialog } from "./export-dialog";
+import { Picker } from "./picker";
 import { ProvinceMap } from "./province-map";
 import type { Filters, Question, Result, Source } from "./questions";
 import {
@@ -34,10 +26,11 @@ import {
   provinceOptions,
   rupiah,
   shareUrl,
-  shortHash,
+  sourceName,
   tabs,
   views,
   workbenchTabs,
+  yearOptions,
 } from "./questions";
 
 const CompareView = lazy(async () => {
@@ -117,6 +110,7 @@ const Header = ({
       <Button
         className="ml-2 sm:ml-1"
         variant={mode === "mcp" || mode === "sql" ? "secondary" : "default"}
+        aria-pressed={mode === "mcp"}
         onClick={openMcp}
       >
         Connect MCP
@@ -124,53 +118,6 @@ const Header = ({
     </div>
   </header>
 );
-
-const Picker = ({
-  label,
-  value,
-  items,
-  change,
-}: {
-  label: string;
-  value: string;
-  items: typeof provinceOptions;
-  change: (value: string) => void;
-}) => {
-  const id = useId();
-  return (
-    <Field>
-      <FieldLabel htmlFor={id} className="sr-only">
-        {label}
-      </FieldLabel>
-      <Select
-        items={items}
-        value={value}
-        onValueChange={(next) => {
-          if (next) {
-            change(next);
-          }
-        }}
-      >
-        <SelectTrigger id={id}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent
-          align="start"
-          alignItemWithTrigger={false}
-          className="[scrollbar-width:thin]"
-        >
-          <SelectGroup>
-            {items.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-    </Field>
-  );
-};
 
 const standing = ({ selected, ranking }: Result) => {
   if (selected.rank === null) {
@@ -192,7 +139,9 @@ const Answer = ({ data, filters }: { data: Result; filters: Filters }) => {
       <h2 className="text-lg font-bold">{selected.province}</h2>
       {selected.value === null ? (
         <p className="text-muted-foreground">
-          No full-year figure for {selected.year}
+          {filters.question === "housing"
+            ? `No loans recorded in ${selected.year}`
+            : `No full-year figure for ${selected.year}`}
         </p>
       ) : (
         <>
@@ -240,7 +189,7 @@ const Trend = ({
             aria-pressed={year === selected.year}
             onClick={() => change({ year })}
           >
-            <span className="amount">{text}</span>
+            <span className="amount">{text.replace("Rp ", "")}</span>
             <span
               className="bar"
               style={{ "--length": `${(value ?? 0) / max}` }}
@@ -256,6 +205,20 @@ const Trend = ({
   );
 };
 
+const SourceLink = ({ item, text }: { item: Source; text: string }) => (
+  <a
+    className="source"
+    href={item.url}
+    target="_blank"
+    rel="noreferrer"
+    title={`${item.format} file`}
+  >
+    {text}
+    <span className="sr-only"> {item.format} file</span>
+    <ArrowUpRight aria-hidden="true" className="size-3.5" />
+  </a>
+);
+
 const SourceList = ({
   selected,
   filters,
@@ -263,44 +226,45 @@ const SourceList = ({
   filters: Filters;
 }) => {
   const { question } = filters;
-  const displayedSources = selected.sources.slice(0, 2);
-  const extraCount = selected.sources.length - displayedSources.length;
+  const sources: Source[] = selected.sources;
+  // Only the food question names what each file measures. Other questions
+  // can use several files from one publisher.
+  const isSplit = sources.length > 1 && !sources[0].measure;
 
   return (
     <div className="sources">
       <dl>
-        {displayedSources.map((item: Source) => (
-          <div key={item.sha256}>
-            <dt>{item.measure ?? "Source"}</dt>
-            {item.amount !== undefined && <dd>{rupiah.format(item.amount)}</dd>}
-            <dd>
-              <a
-                className="source"
-                href={item.url}
-                target="_blank"
-                rel="noreferrer"
-                title={`${item.format} file (${item.sha256})`}
-              >
-                {item.label}
-                <span className="sr-only"> {item.format} file</span>
-                <ArrowUpRight aria-hidden="true" className="size-3.5" />
-              </a>
-            </dd>
-          </div>
-        ))}
-        {extraCount > 0 && (
+        {isSplit ? (
           <div>
-            <dt>Additional files</dt>
-            <dd className="text-muted-foreground text-xs leading-7">
-              +{extraCount} source files
+            <dt>{sourceName(sources[0])}</dt>
+            <dd className="flex gap-4">
+              {sources.map((item, index) => (
+                <SourceLink
+                  key={item.sha256}
+                  item={item}
+                  text={`File ${index + 1}`}
+                />
+              ))}
             </dd>
           </div>
+        ) : (
+          sources.map((item) => (
+            <div key={item.sha256}>
+              <dt>{item.measure ?? "Source"}</dt>
+              {item.amount !== undefined && (
+                <dd>{rupiah.format(item.amount)}</dd>
+              )}
+              <dd>
+                <SourceLink item={item} text={item.label} />
+              </dd>
+            </div>
+          ))
         )}
       </dl>
       <div className="flex flex-wrap items-center gap-2">
         <ExportDialog
           title={`Export ${views[question].label.toLowerCase()} (${selected.year})`}
-          description="Download all 34 provinces with official source links and SHA-256 verification hashes."
+          description="The file has all 34 provinces with links to the official sources."
           bundle={() =>
             exportQuestion({
               question,
@@ -309,8 +273,7 @@ const SourceList = ({
               year: selected.year,
             })
           }
-          sources={selected.sources}
-          svgCardUrl={cardUrl(filters)}
+          imageUrl={cardUrl(filters)}
         />
         <Dialog>
           <DialogTrigger render={<Button variant="outline" />}>
@@ -318,7 +281,7 @@ const SourceList = ({
           </DialogTrigger>
           <DialogContent className="sm:max-w-lg">
             <DialogHeader>
-              <DialogTitle>Calculation and provenance</DialogTitle>
+              <DialogTitle>Calculation</DialogTitle>
               <DialogDescription>{views[question].method}</DialogDescription>
             </DialogHeader>
             {"days" in selected && (
@@ -331,31 +294,6 @@ const SourceList = ({
               The map divides the provinces into five groups of similar size,
               from the lowest values to the highest.
             </p>
-            <div className="flex flex-col gap-1.5">
-              <h3 className="text-muted-foreground text-xs font-medium">
-                Source SHA-256 hashes
-              </h3>
-              <ul className="flex max-h-40 [scrollbar-width:thin] flex-col gap-1 overflow-y-auto">
-                {selected.sources.map((item: Source) => (
-                  <li
-                    key={item.sha256}
-                    className="bg-muted flex items-center justify-between gap-2 rounded-md px-2.5 py-1 text-xs"
-                  >
-                    <span className="truncate">
-                      {item.label}:{" "}
-                      <code className="text-muted-foreground font-mono">
-                        {shortHash(item.sha256)}
-                      </code>
-                    </span>
-                    <CopyButton
-                      text={item.sha256}
-                      label={`Copy SHA-256 for ${item.label}`}
-                      size="icon-sm"
-                    />
-                  </li>
-                ))}
-              </ul>
-            </div>
             <a
               className="w-fit underline underline-offset-4"
               href={`${repository}/blob/main/docs/demo.md`}
@@ -397,26 +335,22 @@ export const App = () => {
 
   const change: Change = (next) => {
     const updated = { ...filters, ...next };
-    const available =
-      updated.mode === "compare"
-        ? commonYears(updated.x, updated.y)
-        : yearsFor(updated.question);
-    updated.year = nearestYear(available, updated.year);
+    updated.year = nearestYear(yearOptions(updated), updated.year);
     setFilters(updated);
     history.replaceState(null, "", shareUrl(updated));
   };
 
   useEffect(() => {
     if (mode === "compare") {
-      document.title = `${views[filters.x].label} vs. ${views[filters.y].label} (${filters.year}) - Almanak`;
+      document.title = `${views[filters.x].measure(filters.xFood)} vs. ${views[filters.y].measure(filters.yFood)} (${filters.year}) - Almanak`;
       return;
     }
     if (mode === "sql") {
-      document.title = "SQL workbench - Almanak";
+      document.title = "Query Indonesian data with SQL - Almanak";
       return;
     }
     if (mode === "mcp") {
-      document.title = "Live MCP server - Almanak";
+      document.title = "Connect MCP to your AI assistant - Almanak";
       return;
     }
     document.title = `${data.selected.province} - ${views[question].label} (${data.selected.year}) - Almanak`;
@@ -425,6 +359,8 @@ export const App = () => {
     question,
     filters.x,
     filters.y,
+    filters.xFood,
+    filters.yFood,
     filters.year,
     data.selected.province,
     data.selected.year,
@@ -432,7 +368,16 @@ export const App = () => {
 
   return (
     <div className="page" data-mode={mode}>
-      <Header mode={mode} openMcp={() => change({ mode: "mcp" })} />
+      <Header
+        mode={mode}
+        openMcp={() =>
+          change({
+            mode: "mcp",
+            tool:
+              question === "food" ? "purchasing_power" : "province_statistic",
+          })
+        }
+      />
       <nav className="tabs" aria-label="Views">
         <div className="tab-group">
           {tabs.map((tab) => (
@@ -469,6 +414,7 @@ export const App = () => {
                 {question === "food" && (
                   <Picker
                     label="Food"
+                    hideLabel
                     items={foodOptions}
                     value={filters.food}
                     change={(food) => change({ food })}
@@ -476,6 +422,7 @@ export const App = () => {
                 )}
                 <Picker
                   label="Province"
+                  hideLabel
                   items={provinceOptions}
                   value={filters.province}
                   change={(province) => change({ province })}
@@ -509,41 +456,13 @@ export const App = () => {
           </>
         )}
 
-        {mode === "compare" && (
-          <Suspense
-            fallback={
-              <p className="text-muted-foreground text-sm">
-                Loading comparison view...
-              </p>
-            }
-          >
+        <Suspense fallback={null}>
+          {mode === "compare" && (
             <CompareView filters={filters} change={change} />
-          </Suspense>
-        )}
-
-        {mode === "sql" && (
-          <Suspense
-            fallback={
-              <p className="text-muted-foreground text-sm">
-                Loading SQL workbench...
-              </p>
-            }
-          >
-            <SqlView />
-          </Suspense>
-        )}
-
-        {mode === "mcp" && (
-          <Suspense
-            fallback={
-              <p className="text-muted-foreground text-sm">
-                Loading MCP runner...
-              </p>
-            }
-          >
-            <McpView filters={filters} />
-          </Suspense>
-        )}
+          )}
+          {mode === "sql" && <SqlView filters={filters} change={change} />}
+          {mode === "mcp" && <McpView filters={filters} change={change} />}
+        </Suspense>
       </main>
     </div>
   );

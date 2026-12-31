@@ -100,16 +100,11 @@
 }
 .tabs {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
   justify-content: space-between;
-  gap: 1.5rem;
-  overflow-x: auto;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
-  scrollbar-width: none;
-}
-.tabs::-webkit-scrollbar {
-  display: none;
 }
 .tab-group {
   display: flex;
@@ -321,62 +316,78 @@ dd {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
 }
-.compare-controls,
-.mcp-controls {
+.workbench-controls {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   gap: 0.75rem;
 }
-.scatter-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+.scatter {
+  position: relative;
+  height: 20rem;
 }
-.scatter-readout {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.5rem;
-  align-items: baseline;
-  min-height: 1.5rem;
-  font-size: 0.875rem;
+.scatter svg {
+  display: block;
+  font-size: 0.75rem;
 }
-.scatter-svg {
-  width: 100%;
-  height: auto;
-  overflow: visible;
+.scatter text {
+  fill: var(--muted-foreground);
 }
-.scatter-grid {
+.scatter .grid {
   stroke: var(--border);
-  stroke-width: 1px;
 }
-.scatter-axis {
-  stroke: var(--muted-foreground);
-  stroke-width: 1px;
-}
-.scatter-tick {
-  fill: var(--muted-foreground);
-  font-size: 11px;
-}
-.scatter-label {
-  fill: var(--muted-foreground);
-  font-size: 12px;
+.scatter .axis {
   font-weight: 500;
+  fill: var(--foreground);
 }
-.scatter-point {
+.scatter .point {
   cursor: pointer;
+  outline: none;
 }
-.scatter-tag {
+.scatter .mark {
+  fill: var(--chart-2);
+  stroke: var(--background);
+}
+.scatter .tag {
+  pointer-events: none;
+}
+.scatter .tag rect {
+  fill: var(--foreground);
+  stroke: var(--background);
+}
+.scatter .primary rect {
+  fill: var(--chart-1);
+}
+.scatter .tag text {
+  font-size: 0.8125rem;
+  font-weight: 500;
   fill: var(--foreground);
   stroke: var(--background);
   stroke-width: 4px;
   stroke-linejoin: round;
   paint-order: stroke;
-  font-size: 12px;
-  font-weight: 500;
+}
+.scatter .ring {
+  stroke: var(--foreground);
+}
+.scatter-tip {
+  position: absolute;
+  top: var(--tip-y);
+  left: var(--tip-x);
+  translate: 1rem 0;
+  width: max-content;
+  max-width: 60%;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  font-size: 0.75rem;
   pointer-events: none;
+}
+.scatter-tip[data-side="left"] {
+  translate: calc(-100% - 1rem) 0;
 }
 .data-table-wrap {
   overflow-x: auto;
@@ -403,13 +414,25 @@ dd {
   white-space: nowrap;
   border-bottom: 1px solid var(--border);
 }
-.dossier-row {
+.link-row {
   cursor: pointer;
 }
-.mcp-console {
+.copy-block {
   display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-lg);
+  background: var(--muted);
+  font-size: 0.875rem;
+}
+.copy-block pre {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  scrollbar-width: thin;
 }
 .code-block {
   max-height: 22rem;
@@ -438,6 +461,12 @@ dd {
   outline-offset: -1px;
 }
 @media (width < 48rem) {
+  .tabs {
+    justify-content: start;
+  }
+  .tab-group {
+    display: contents;
+  }
   .plot[data-dense="true"] {
     height: 7.5rem;
   }
@@ -459,6 +488,9 @@ dd {
   }
 }
 @media (width >= 48rem) {
+  .scatter {
+    height: 25rem;
+  }
   .page {
     padding-inline: 1.75rem;
   }
@@ -539,7 +571,7 @@ dd {
   .source:hover {
     text-decoration-color: currentColor;
   }
-  .dossier-row:hover {
+  .link-row:hover {
     background: var(--muted);
   }
 }

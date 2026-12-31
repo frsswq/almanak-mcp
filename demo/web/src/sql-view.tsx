@@ -5,14 +5,14 @@ import { Button } from "@/components/ui/button";
 
 import { exportSqlResult } from "../../export.mjs";
 import { publicTables } from "../../model.mjs";
-import { downloadFile } from "./questions";
+import type { Filters } from "./questions";
+import { defaultSql, downloadFile } from "./questions";
 
 type CellValue = string | number | null;
 
 interface SqlResult {
   columns: string[];
   rows: CellValue[][];
-  elapsedMs: number;
 }
 
 interface SqliteDb {
@@ -26,30 +26,13 @@ interface SqliteDb {
 }
 
 const presets: { id: string; label: string; sql: string }[] = [
-  {
-    id: "overview",
-    label: "2025 cross-domain overview",
-    sql: `SELECT p.province,
-       round(i.value / 1e9, 2) AS fdi_usd_b,
-       l.value AS layoffs,
-       h.value AS flpp_units,
-       round(t.value / 1e12, 2) AS transfers_idr_t,
-       f.kg AS rice_kg_per_ump
-FROM provinces p
-LEFT JOIN foreign_investment i ON p.province_code = i.province_code AND i.year = 2025
-LEFT JOIN layoffs l ON p.province_code = l.province_code AND l.year = 2025
-LEFT JOIN subsidized_housing h ON p.province_code = h.province_code AND h.year = 2025
-LEFT JOIN fiscal_transfers t ON p.province_code = t.province_code AND t.year = 2025
-LEFT JOIN food_purchasing_power f ON p.province_code = f.province_code AND f.year = 2025 AND f.food = 'rice'
-ORDER BY fdi_usd_b DESC
-LIMIT 15;`,
-  },
+  { id: "overview", label: "2025 overview", sql: defaultSql },
   {
     id: "fdi-layoffs",
     label: "Investment vs. layoffs",
     sql: `SELECT i.province,
-       round(i.value / 1e9, 2) AS fdi_usd_b,
-       l.value AS layoffs_2025,
+       round(i.value / 1e9, 2) AS investment_usd_b,
+       l.value AS layoffs,
        round(i.value / NULLIF(l.value, 0), 0) AS usd_per_layoff
 FROM foreign_investment i
 JOIN layoffs l USING (province_code, year)
@@ -59,11 +42,11 @@ LIMIT 15;`,
   },
   {
     id: "transfers-food",
-    label: "Fiscal transfers vs. wages",
+    label: "Transfers vs. wages",
     sql: `SELECT t.province,
-       round(t.value / 1e12, 2) AS tkdd_idr_t,
-       f.monthly_wage_idr AS ump_idr,
-       f.kg AS rice_kg_per_ump
+       round(t.value / 1e12, 2) AS transfers_idr_t,
+       f.monthly_wage_idr,
+       f.kg AS rice_kg
 FROM fiscal_transfers t
 JOIN food_purchasing_power f USING (province_code, year)
 WHERE year = 2025 AND f.food = 'rice'
@@ -71,14 +54,12 @@ ORDER BY t.value DESC
 LIMIT 15;`,
   },
   {
-    id: "provenance",
-    label: "Trace SHA-256 sources",
+    id: "sources",
+    label: "Sources",
     sql: `SELECT f.province,
        f.year,
        f.kg AS rice_kg,
-       substr(f.wage_source_sha256, 1, 12) AS wage_sha,
        sw.url AS wage_url,
-       substr(f.price_source_sha256, 1, 12) AS price_sha,
        sp.url AS price_url
 FROM food_purchasing_power f
 JOIN sources sw ON sw.source_sha256 = f.wage_source_sha256
@@ -208,7 +189,6 @@ const loadDatabase = (): Promise<SqliteDb> => {
 };
 
 const runQueryOnDb = (db: SqliteDb, query: string): SqlResult => {
-  const started = performance.now();
   const columnNames: string[] = [];
   const rows = db.exec({
     sql: query,
@@ -219,7 +199,6 @@ const runQueryOnDb = (db: SqliteDb, query: string): SqlResult => {
   return {
     columns: columnNames,
     rows,
-    elapsedMs: Math.max(1, Math.round(performance.now() - started)),
   };
 };
 
@@ -242,8 +221,18 @@ const renderCell = (cell: CellValue) => {
   return String(cell);
 };
 
-const SqlView = () => {
-  const [sql, setSql] = useState(presets[0].sql);
+const SqlView = ({
+  filters,
+  change,
+}: {
+  filters: Filters;
+  change: (next: Partial<Filters>) => void;
+}) => {
+  const [sql, setSql] = useState(filters.sql);
+  // A link can carry any query, so only the starter queries run on their own.
+  const startQuery = useRef(
+    presets.some((preset) => preset.sql === filters.sql) ? filters.sql : null
+  );
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading"
   );
@@ -258,6 +247,7 @@ const SqlView = () => {
     if (!db) {
       return;
     }
+    change({ sql: query });
     try {
       setResult(runQueryOnDb(db, query));
       setShowAll(false);
@@ -277,7 +267,9 @@ const SqlView = () => {
         }
         dbRef.current = db;
         setStatus("ready");
-        setResult(runQueryOnDb(db, presets[0].sql));
+        if (startQuery.current) {
+          setResult(runQueryOnDb(db, startQuery.current));
+        }
       } catch (error_) {
         if (!active) {
           return;
@@ -286,7 +278,7 @@ const SqlView = () => {
         setError(
           error_ instanceof Error
             ? error_.message
-            : "Could not initialize SQLite"
+            : "Could not load the database"
         );
       }
     };
@@ -328,13 +320,7 @@ const SqlView = () => {
   return (
     <div className="workbench-stack">
       <div className="workbench-head">
-        <div>
-          <h1>Query the public tables with SQL</h1>
-          <p className="text-muted-foreground text-sm">
-            Runs read-only SQLite in your browser over the exact six-domain
-            public dataset and SHA-256 source manifest.
-          </p>
-        </div>
+        <h1>Query the data with SQLite</h1>
         <Button onClick={() => execute(sql)} disabled={status !== "ready"}>
           <Play data-icon="inline-start" />
           Run query
@@ -351,6 +337,7 @@ const SqlView = () => {
               key={preset.id}
               size="sm"
               variant={sql === preset.sql ? "secondary" : "ghost"}
+              aria-pressed={sql === preset.sql}
               onClick={() => {
                 setSql(preset.sql);
                 execute(preset.sql);
@@ -363,6 +350,7 @@ const SqlView = () => {
         <Button
           size="sm"
           variant="ghost"
+          aria-expanded={showSchema}
           onClick={() => setShowSchema((open) => !open)}
         >
           {showSchema ? (
@@ -398,9 +386,7 @@ const SqlView = () => {
       />
 
       {status === "loading" && (
-        <p className="text-muted-foreground text-sm">
-          Loading in-browser SQLite engine...
-        </p>
+        <p className="text-muted-foreground text-sm">Loading the database...</p>
       )}
       {error && <p className="text-destructive text-sm">{error}</p>}
 
@@ -408,7 +394,7 @@ const SqlView = () => {
         <section className="flex flex-col gap-3" aria-label="Query results">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-muted-foreground text-xs">
-              {result.rows.length} rows in {result.elapsedMs} ms
+              {result.rows.length} {result.rows.length === 1 ? "row" : "rows"}
             </p>
             <div className="flex items-center gap-2">
               <Button

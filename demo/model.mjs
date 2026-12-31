@@ -77,11 +77,11 @@ export const statistics = {
     method: `Layoffs recorded by the ministry from January through December. Unreported layoffs are not included. ${papua}`,
   },
   housing: {
-    title: "Subsidized housing mortgages (FLPP)",
+    title: "Subsidized home loans (FLPP)",
     unit: "units",
     source: "BP Tapera",
     format: "CSV",
-    method: `Subsidized housing mortgage units disbursed under the FLPP program. ${papua}`,
+    method: `Home loans paid out under the FLPP housing subsidy program. ${papua}`,
   },
   transfers: {
     title: "Central-to-regional fiscal transfers (TKDD)",
@@ -124,7 +124,7 @@ function statistic(question, code, year) {
   const note =
     value === null
       ? question === "housing"
-        ? "No subsidized FLPP units were recorded for this province in this year."
+        ? "No subsidized home loans were recorded for this province in this year."
         : "The source has no full-year figure for this province."
       : partial.some(([c, y]) => c === code && y === year)
         ? "The source has figures for only three quarters of this year."

@@ -11,9 +11,13 @@ const labels = {
   investment: "Foreign investment",
   fires: "Forest & land fires",
   layoffs: "Recorded layoffs",
-  housing: "Subsidized housing",
+  housing: "Subsidized home loans",
   transfers: "Fiscal transfers",
 };
+
+function foodLabel(food) {
+  return `${food[0].toUpperCase()}${food.slice(1)} per monthly wage (kg)`;
+}
 
 function formatDollars(value) {
   if (value >= 999_500_000) return `$${oneDecimal.format(value / 1e9)}B`;
@@ -31,7 +35,7 @@ export function formatValue(question, value) {
   if (question === "investment") return formatDollars(value);
   if (question === "transfers") return formatRupiahTrillion(value);
   if (question === "fires") return `${whole.format(value)} ha`;
-  if (question === "housing") return `${whole.format(value)} units`;
+  if (question === "housing") return `${whole.format(value)} home loans`;
   return `${whole.format(value)} workers`;
 }
 
@@ -81,7 +85,7 @@ export function describePage(url) {
     return {
       title: "Explore Indonesia by province - Almanak",
       description:
-        "Compare 34 Indonesian provinces across food purchasing power, foreign investment, forest fires, layoffs, subsidized housing, and fiscal transfers. Run live MCP tools and browser SQL with SHA-256 source receipts.",
+        "Compare food purchasing power, foreign investment, forest fires, layoffs, subsidized home loans, and fiscal transfers in 34 Indonesian provinces, with links to the official sources.",
       canonicalUrl: u.href,
     };
   }
@@ -94,27 +98,27 @@ export function describePage(url) {
       yFood: state.yFood,
       year: state.year,
     });
-    const xLabel = state.x === "food" ? `Wage buys ${state.xFood}` : labels[state.x];
-    const yLabel = state.y === "food" ? `Wage buys ${state.yFood}` : labels[state.y];
+    const xLabel = state.x === "food" ? foodLabel(state.xFood) : labels[state.x];
+    const yLabel = state.y === "food" ? foodLabel(state.yFood) : labels[state.y];
     return {
       title: `${xLabel} vs. ${yLabel} (${cmp.year}) - Almanak`,
-      description: `Compare ${cmp.complete} Indonesian provinces across ${xLabel.toLowerCase()} and ${yLabel.toLowerCase()} in ${cmp.year}, with official sources and SHA-256 hashes.`,
+      description: `Compare ${xLabel.toLowerCase()} and ${yLabel.toLowerCase()} in ${cmp.complete} Indonesian provinces in ${cmp.year}, with links to the official sources.`,
       canonicalUrl: u.href,
     };
   }
   if (state.view === "sql") {
     return {
-      title: "Browser SQL workbench for Indonesian data - Almanak",
+      title: "Query Indonesian data with SQL - Almanak",
       description:
-        "Run read-only cross-domain SQL queries over official Indonesian provincial tables in your browser, with SHA-256 source traceability.",
+        "Run SQL queries on official Indonesian province data in your browser.",
       canonicalUrl: u.href,
     };
   }
   if (state.view === "mcp") {
     return {
-      title: "Live MCP playground for Indonesian statistics - Almanak",
+      title: "Connect MCP to your AI assistant - Almanak",
       description:
-        "Call the public Almanak MCP server in your browser, inspect JSON-RPC responses and SHA-256 source hashes, and copy setup commands for your AI assistant.",
+        "Copy the setup command for your AI assistant and test the public Almanak MCP server.",
       canonicalUrl: u.href,
     };
   }
@@ -137,7 +141,7 @@ export function describePage(url) {
   );
   return {
     title: `${selected.province}: ${formatted} (${selected.year}) - Almanak`,
-    description: `${rankText} for ${metricLabel}. Official ${sourceNames} data with SHA-256 verification.`,
+    description: `${rankText} for ${metricLabel}. Source: ${sourceNames}.`,
     canonicalUrl: u.href,
   };
 }
@@ -177,8 +181,8 @@ export function renderCardSvg(url) {
       yFood: state.yFood,
       year: state.year,
     });
-    const xLabel = state.x === "food" ? `Wage buys ${state.xFood} (kg)` : labels[state.x];
-    const yLabel = state.y === "food" ? `Wage buys ${state.yFood} (kg)` : labels[state.y];
+    const xLabel = state.x === "food" ? foodLabel(state.xFood) : labels[state.x];
+    const yLabel = state.y === "food" ? foodLabel(state.yFood) : labels[state.y];
     const valid = cmp.points.filter((p) => p.x.value !== null && p.y.value !== null);
     const maxX = Math.max(...valid.map((p) => p.x.value), 1e-9);
     const maxY = Math.max(...valid.map((p) => p.y.value), 1e-9);
@@ -202,13 +206,14 @@ export function renderCardSvg(url) {
   ${
     focus
       ? `<text x="64" y="366" font-family="Inter, system-ui, sans-serif" font-size="28" font-weight="700" fill="#171717">${escapeHtml(focus.province)}</text>
-  <text x="64" y="408" font-family="Inter, system-ui, sans-serif" font-size="24" fill="#e84422">${escapeHtml(formatValue(state.x, focus.x.value))}  /  ${escapeHtml(formatValue(state.y, focus.y.value))}</text>`
+  <text x="64" y="408" font-family="Inter, system-ui, sans-serif" font-size="24" fill="#525252">${escapeHtml(formatValue(state.x, focus.x.value))}</text>
+  <text x="64" y="442" font-family="Inter, system-ui, sans-serif" font-size="24" fill="#525252">${escapeHtml(formatValue(state.y, focus.y.value))}</text>`
       : ""
   }
   <line x1="620" y1="480" x2="1120" y2="480" stroke="#e5e5e5" stroke-width="2" />
   <line x1="620" y1="150" x2="620" y2="480" stroke="#e5e5e5" stroke-width="2" />
   ${dots}
-  <text x="64" y="564" font-family="Inter, system-ui, sans-serif" font-size="20" fill="#737373">almanak.farissaifuddin.com  -  Verified official Indonesian data</text>
+  <text x="64" y="564" font-family="Inter, system-ui, sans-serif" font-size="20" fill="#737373">almanak.farissaifuddin.com</text>
 </svg>`;
   }
 
@@ -233,7 +238,7 @@ export function renderCardSvg(url) {
     .join("");
   const heading =
     state.question === "food"
-      ? `Monthly minimum wage in ${state.food}`
+      ? foodLabel(state.food)
       : statistics[state.question].title;
   const rankLine =
     selected.rank === null
@@ -241,8 +246,8 @@ export function renderCardSvg(url) {
       : `Rank #${selected.rank} of ${ranking.length} provinces in ${selected.year}`;
   const firstSource = selected.sources[0];
   const sourceLine = firstSource
-    ? `${firstSource.label.replace(/ \(\d+\/\d+\)$/, "")}  -  sha256:${firstSource.sha256.slice(0, 12)}`
-    : "Official Indonesian source";
+    ? `Source: ${[...new Set(selected.sources.map((s) => s.label.replace(/ \(\d+\/\d+\)$/, "")))].join(" and ")}`
+    : "";
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
@@ -255,6 +260,6 @@ export function renderCardSvg(url) {
   <text x="64" y="396" font-family="Inter, system-ui, sans-serif" font-size="26" fill="#525252">${escapeHtml(rankLine)}</text>
   <line x1="664" y1="448" x2="1132" y2="448" stroke="#e5e5e5" stroke-width="2" />
   ${bars}
-  <text x="64" y="564" font-family="monospace" font-size="18" fill="#737373">${escapeHtml(sourceLine)}</text>
+  <text x="64" y="564" font-family="Inter, system-ui, sans-serif" font-size="20" fill="#737373">${escapeHtml(sourceLine)}</text>
 </svg>`;
 }

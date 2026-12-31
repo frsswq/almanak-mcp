@@ -1,10 +1,12 @@
 # How the Almanak demo works
 
 [Open the map](https://almanak.farissaifuddin.com/) and select a question, a province, and a year.
-The map covers 34 provinces across six official datasets.
-Use the **Compare** tab to plot any two datasets and inspect a province across all six domains.
-Use the **SQL** tab to run read-only SQLite queries over the public tables in your browser.
-Use the **MCP** tab to call the live `/mcp` server and verify SHA-256 source receipts.
+The map covers 34 provinces and six statistics.
+Use the **Compare** tab to plot two statistics and see all six for one or two provinces.
+Use the **SQL** tab to run read-only SQLite queries on the public tables in your browser.
+The page adds a query to the link when you run it, if the query has 4,000 characters or fewer.
+If you open a link with a custom query, select **Run query** to run it.
+Select **Connect MCP** to copy the setup command for your AI assistant and test the server.
 
 | Question | Statistic | Years | Source |
 | --- | --- | --- | --- |
@@ -12,7 +14,7 @@ Use the **MCP** tab to call the live `/mcp` server and verify SHA-256 source rec
 | Which provinces attract foreign investment? | Realized foreign direct investment in US dollars | 2014-2025 | [Ministry of Investment](https://data.bkpm.go.id/) |
 | Where do forest and land fires burn the most? | Indicative burned area in hectares | 2014-2025 | Ministry of Forestry, SiPongi |
 | Where do the most workers lose their jobs? | Layoffs that the ministry recorded | 2023-2025 | [Ministry of Manpower](https://satudata.kemnaker.go.id/) |
-| Where are subsidized FLPP homes built? | Subsidized FLPP mortgage units disbursed | 2014-2025 | [BP Tapera](https://opendata.tapera.go.id/) |
+| Where do the most subsidized home loans go? | Home loans paid out under the FLPP housing subsidy program | 2014-2025 | [BP Tapera](https://opendata.tapera.go.id/) |
 | How much central funding reaches each province? | Realized central-to-regional fiscal transfers (TKDD) in rupiah | 2018-2025 | [Ministry of Finance, DJPK](https://djpk.kemenkeu.go.id/) |
 
 ## Know the limits
@@ -49,7 +51,7 @@ The page shows 337.2 kg.
    Each year uses its own wage and prices.
 
 Select **View calculation** to read the method for each question.
-To check the files used, compare them with the SHA-256 hashes in the MCP results or the [public files](#inspect-the-code).
+To check the files used, compare them with the SHA-256 hashes in the exported files, the MCP results, or the [public files](#inspect-the-code).
 Publishers can update files at the same URLs.
 
 ## Query the public MCP server
@@ -75,9 +77,9 @@ If the server returns HTTP 429, wait a minute before trying again.
 
 [The snapshot builder](../demo/snapshot.py) writes two public files.
 [One file](../demo/snapshot.json) has the wages and prices.
-[The other file](../demo/indicators.json) has the annual province totals for the other five domains.
+[The other file](../demo/indicators.json) has the annual province totals for the other five statistics.
 Both files include source links and SHA-256 hashes.
-[The calculation](../demo/model.mjs) runs on these files, while [demo/export.mjs](../demo/export.mjs) builds verifiable CSV and JSON downloads and [demo/meta.mjs](../demo/meta.mjs) generates per-URL OpenGraph tags and `/card.svg` summaries.
+[The calculation](../demo/model.mjs) runs on these files, while [demo/export.mjs](../demo/export.mjs) builds the CSV and JSON downloads and [demo/meta.mjs](../demo/meta.mjs) generates per-URL OpenGraph tags and `/card.svg` summaries.
 [The Cloudflare Worker](../demo/worker.mjs) serves the website HTML metadata, `/card.svg`, the JSON API, and the MCP tools.
 It has no connection to the private data store and accepts no SQL on the server.
 
