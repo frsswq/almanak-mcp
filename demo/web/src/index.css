@@ -224,15 +224,15 @@ h1 {
 .shades i:nth-child(5) {
   background: var(--map-5);
 }
+.answer {
+  min-height: 8.3rem;
+}
 .figure {
   margin-block: 0.125rem;
   font-size: 3rem;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.005em;
-}
-.no-figure {
-  font-weight: 500;
 }
 .bottom {
   display: grid;
@@ -306,6 +306,11 @@ dd {
   text-decoration-color: var(--input);
   text-underline-offset: 0.25rem;
 }
+@media (width >= 30rem) {
+  .answer {
+    min-height: 6.875rem;
+  }
+}
 @media (width >= 48rem) {
   .page {
     padding-inline: 1.75rem;
@@ -345,6 +350,7 @@ dd {
     position: absolute;
     bottom: 0;
     left: 0;
+    min-height: 0;
     pointer-events: none;
   }
   .figure {

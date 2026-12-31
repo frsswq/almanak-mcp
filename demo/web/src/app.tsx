@@ -286,18 +286,22 @@ const Answer = ({ data, filters }: { data: Result; filters: Filters }) => {
     <div className="answer" aria-live="polite" aria-atomic="true">
       <h2 className="text-lg font-bold">{selected.province}</h2>
       {selected.value === null ? (
-        <p className="figure no-figure">No data</p>
+        <p className="text-muted-foreground">
+          No full-year figure for {selected.year}
+        </p>
       ) : (
-        <p className="figure">{view.format(selected.value)}</p>
-      )}
-      <p>
-        {view.unit(filters.food)} in {selected.year}
-        {selected.rank !== null && (
-          <span className="text-muted-foreground">, {standing(data)}</span>
-        )}
-      </p>
-      {"note" in selected && selected.note && (
-        <p className="text-muted-foreground text-sm">{selected.note}</p>
+        <>
+          <p className="figure">{view.format(selected.value)}</p>
+          <p>
+            {view.unit(filters.food)} in {selected.year}
+            {selected.rank !== null && (
+              <span className="text-muted-foreground">, {standing(data)}</span>
+            )}
+          </p>
+          {"note" in selected && selected.note && (
+            <p className="text-muted-foreground text-sm">{selected.note}</p>
+          )}
+        </>
       )}
     </div>
   );
