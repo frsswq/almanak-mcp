@@ -559,9 +559,17 @@ dd {
     pointer-events: none;
   }
   .map[data-zoomed="true"] ~ :is(.legend, .answer) {
-    background: var(--background);
-    box-shadow: 0 0 0 0.5rem var(--background);
-    pointer-events: auto;
+    color: var(--foreground);
+    pointer-events: none;
+    -webkit-text-stroke: 5px var(--background);
+    paint-order: stroke;
+    stroke-linejoin: round;
+  }
+  .map[data-zoomed="true"] ~ .answer .text-muted-foreground {
+    color: var(--foreground);
+  }
+  .map[data-zoomed="true"] ~ .legend .shades {
+    box-shadow: 0 0 0 2px var(--background);
   }
   .figure {
     font-size: clamp(2.75rem, 8vh, 4rem);
