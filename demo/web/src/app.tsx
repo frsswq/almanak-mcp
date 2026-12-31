@@ -230,7 +230,11 @@ const Picker = ({
         <SelectTrigger id={id}>
           <SelectValue />
         </SelectTrigger>
-        <SelectContent className="[scrollbar-width:thin]">
+        <SelectContent
+          align="start"
+          alignItemWithTrigger={false}
+          className="[scrollbar-width:thin]"
+        >
           <SelectGroup>
             {items.map((item) => (
               <SelectItem key={item.value} value={item.value}>
