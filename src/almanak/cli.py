@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import duckdb
+
 from almanak.catalog import load_catalog
 from almanak.setup_data import active_data, active_file, run_setup
 
@@ -131,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             catalog = load_catalog(args.catalog)
             run_server(catalog, args.curated_dir or catalog.default_curated_dir)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, duckdb.Error) as exc:
         print(exc, file=sys.stderr)
         return 1
     return 0

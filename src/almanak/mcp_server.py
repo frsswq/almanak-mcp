@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import glob
 import json
 import threading
 from collections.abc import Generator
@@ -12,6 +13,7 @@ from typing import Any, Literal
 from uuid import uuid4
 
 import duckdb
+import polars as pl
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
@@ -34,7 +36,7 @@ def _session(vault: Vault) -> Generator[Vault]:
     timer.start()
     try:
         yield session
-    except (duckdb.Error, ValueError) as exc:
+    except (duckdb.Error, pl.exceptions.PolarsError, TypeError, ValueError) as exc:
         raise ToolError(str(exc)) from exc
     finally:
         timer.cancel()
@@ -97,7 +99,9 @@ def create_server(vault: Vault, export_dir: Path | None = None) -> MCPServer:
         path = vault.catalog.resolve_local_path(spec.qualified_name, vault.curated_dir)
         if path.is_file():
             tables[spec.view_name] = spec
-            paths.update((str(path.absolute()), str(path.resolve())))
+            # The views use escaped names, so DuckDB must also permit that spelling.
+            absolute = str(path.absolute())
+            paths.update((absolute, glob.escape(absolute), str(path.resolve())))
     if not tables:
         raise ValueError(
             f"No catalog tables in {vault.curated_dir}. Check --curated-dir or use --demo."
@@ -171,17 +175,21 @@ def create_server(vault: Vault, export_dir: Path | None = None) -> MCPServer:
         """Save up to one million rows from a SELECT to a new file on the user's computer."""
         with _session(vault) as session:
             result = session.sql(_select(session, sql, MAX_EXPORT))
-        rows = result.head(MAX_EXPORT)
-        if file_format == "csv" and any(t.is_nested() for t in rows.dtypes):
-            raise ToolError("Use Parquet for nested columns.")
-        folder = export_dir or Path.home() / "almanak-exports"
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"almanak_{uuid4().hex}.{file_format}"
-        with path.open("xb") as output:
-            if file_format == "csv":
-                rows.write_csv(output)
-            else:
-                rows.write_parquet(output)
+            rows = result.head(MAX_EXPORT)
+            if file_format == "csv" and any(t.is_nested() or t == pl.Binary for t in rows.dtypes):
+                raise ToolError("Use Parquet for nested and binary columns.")
+            folder = export_dir or Path.home() / "almanak-exports"
+            folder.mkdir(parents=True, exist_ok=True)
+            path = folder / f"almanak_{uuid4().hex}.{file_format}"
+            try:
+                with path.open("xb") as output:
+                    if file_format == "csv":
+                        rows.write_csv(output)
+                    else:
+                        rows.write_parquet(output)
+            except BaseException:
+                path.unlink(missing_ok=True)
+                raise
         return {
             "file": str(path),
             "row_count": rows.height,

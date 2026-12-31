@@ -2,22 +2,28 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import decimal
+import importlib.util
+import io
 import json
 import random
 import tempfile
 import unittest
 from collections.abc import Sequence
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
 import duckdb
 import polars as pl
+from mcp import Client
 from mcp.server.mcpserver.exceptions import ToolError
 
 from almanak import load_catalog, open_vault
 from almanak.catalog import Catalog, StorageConfig, TableSpec
+from almanak.cli import main
 from almanak.mcp_server import MAX_CHARS, _rows, _select, _session, create_server
 from almanak.setup_data import active_data, active_file
 
@@ -155,9 +161,7 @@ class PropertyTests(unittest.TestCase):
             _rows(con.execute("SELECT 'inf'::DOUBLE AS x"), 10)
         with self.assertRaises(ValueError):
             _rows(con.execute("SELECT 'nan'::DOUBLE AS x"), 10)
-        past_limit = _rows(
-            con.execute("SELECT 1.0 AS x UNION ALL SELECT 'inf'::DOUBLE AS x"), 1
-        )
+        past_limit = _rows(con.execute("SELECT 1.0 AS x UNION ALL SELECT 'inf'::DOUBLE AS x"), 1)
         self.assertEqual(past_limit, {"columns": ["x"], "rows": [[1.0]], "truncated": True})
         past_chars = _rows(
             con.execute(
@@ -175,7 +179,11 @@ class PropertyTests(unittest.TestCase):
         sample = [(dt.date(2025, 6, 1), decimal.Decimal("12.34"), None, True)]
         self.assertEqual(
             _oracle_rows(sample, ["d", "n", "x", "b"], 10),
-            {"columns": ["d", "n", "x", "b"], "rows": [["2025-06-01", "12.34", None, True]], "truncated": False},
+            {
+                "columns": ["d", "n", "x", "b"],
+                "rows": [["2025-06-01", "12.34", None, True]],
+                "truncated": False,
+            },
         )
 
     def test_catalog_null_sections_and_view_uniqueness_property(self):
@@ -183,7 +191,9 @@ class PropertyTests(unittest.TestCase):
         for trial in range(40):
             lines = [f"vault_name: v{trial}"]
             if rng.random() < 0.5:
-                lines.append("storage:" if rng.random() < 0.5 else "storage:\n  hf_curated_repo: org/repo")
+                lines.append(
+                    "storage:" if rng.random() < 0.5 else "storage:\n  hf_curated_repo: org/repo"
+                )
             expected_tables: set[str] = set()
             if rng.random() < 0.5:
                 lines.append("dimensions:")
@@ -197,7 +207,9 @@ class PropertyTests(unittest.TestCase):
                     if rng.random() < 0.5:
                         lines.append("    tables:")
                     else:
-                        lines.append("    tables:\n      t1:\n        path: t1.parquet\n        join_keys:")
+                        lines.append(
+                            "    tables:\n      t1:\n        path: t1.parquet\n        join_keys:"
+                        )
                         expected_tables.add("d1.t1")
             if rng.random() < 0.5:
                 lines.append("manifests:")
@@ -258,7 +270,17 @@ class PropertyTests(unittest.TestCase):
 
     def test_search_docs_oracle_and_metamorphic_property(self):
         rng = random.Random(404)
-        vocab = ["inventory", "margin", "revenue", "growth", "cash", "debt", "audit", "risk", "missingword"]
+        vocab = [
+            "inventory",
+            "margin",
+            "revenue",
+            "growth",
+            "cash",
+            "debt",
+            "audit",
+            "risk",
+            "missingword",
+        ]
         for _ in range(40):
             terms = [rng.choice(vocab) for _ in range(rng.randint(1, 3))]
             query = " ".join(t.upper() if rng.random() < 0.5 else t for t in terms)
@@ -308,3 +330,184 @@ class PropertyTests(unittest.TestCase):
                     pointer.write_text(payload, encoding="utf-8")
                     with self.assertRaises(ValueError):
                         active_data()
+
+    def test_search_filter_matches_lower_for_every_character(self):
+        # Exhaustive: these are the only characters outside ASCII that LOWER makes ASCII.
+        found = self.vault.con.execute(
+            "SELECT list(i ORDER BY i) FROM range(128, 1114112) t(i) "
+            "WHERE i NOT BETWEEN 55296 AND 57343 AND unicode(LOWER(CHR(i::INTEGER))) < 128"
+        ).fetchone()
+        self.assertEqual(found, ([0x130, 0x212A],))
+
+        rng = random.Random(505)
+        letters = ["i", "I", "İ", "ı", "k", "K", "\u212a", "s", "S", "ſ", "a", ".", "-", "_", " "]
+        pages = ["".join(rng.choices(letters, k=rng.randint(0, 12))) for _ in range(600)]
+        # Equal keys: only the file name and hash can decide the order.
+        pl.DataFrame(
+            {
+                "ticker": ["AAA"] * 600,
+                "entity_id": ["1"] * 600,
+                "year": [2025] * 600,
+                "doc_type": ["AR"] * 600,
+                "filename": [f"{rng.randrange(40)}.pdf" for _ in pages],
+                "page_num": [1] * 600,
+                "page_text": pages,
+                "source_sha256": rng.sample([f"{i:064x}" for i in range(600)], 600),
+            }
+        ).write_parquet(self.root / "pages.parquet", row_group_size=50)
+        with open_vault(catalog_path=self.catalog_path, curated_dir=self.root) as vault:
+            for _ in range(80):
+                term = "".join(rng.choices("iks.-_a", k=rng.randint(2, 4)))
+                hits = vault.search_docs(term, limit=600)
+                expected = vault.con.execute(
+                    "SELECT source_sha256 FROM documents__pages "
+                    "WHERE CONTAINS(LOWER(page_text), ?) ORDER BY 1",
+                    [term],
+                ).fetchall()
+                self.assertEqual(sorted(hits["source_sha256"]), [row[0] for row in expected], term)
+                keys = hits.select(-pl.col("match_score"), "filename", "source_sha256").rows()
+                self.assertEqual(keys, sorted(keys))
+
+    def test_catalog_tables_never_replace_each_other(self):
+        rng = random.Random(606)
+        names = ["a", "A", "b", "a__b", "A__b", "a.b"]
+        for trial in range(150):
+            views, lines = [], ["vault_name: v"]
+            for section in ("dimensions", "manifests"):
+                picked = rng.sample(names, rng.randint(0, 2))
+                views += picked
+                lines.append(f"{section}:")
+                lines += [f"  {name}: {{path: {name}.parquet}}" for name in picked]
+            if domain := rng.choice(["", "a", "A"]):
+                views.append(f"{domain}__b")
+                lines.append(f"domains: {{{domain}: {{tables: {{b: {{path: b.parquet}}}}}}}}")
+            path = self.root / "names.yaml"
+            path.write_text("\n".join(lines), encoding="utf-8")
+            qualified = [
+                v.replace("__b", ".b") if i == len(views) - 1 and domain else v
+                for i, v in enumerate(views)
+            ]
+            if len({v.lower() for v in views}) == len(views) == len(set(qualified)):
+                self.assertEqual(len(load_catalog(path).tables), len(views), trial)
+            else:
+                with self.assertRaises(ValueError, msg=lines):
+                    load_catalog(path)
+
+    def test_bad_catalogs_and_files_give_a_message(self):
+        path = self.root / "bad.yaml"
+        for body in (
+            "[",
+            "dimensions: [a]",
+            "dimensions: {a: }",
+            "dimensions: {a: {}}",
+            "domains: {a: {tables: 3}}",
+            "storage: 3",
+            "dimensions: {1: {path: a}}",
+        ):
+            path.write_text(f"vault_name: v\n{body}\n", encoding="utf-8")
+            with self.subTest(body=body), self.assertRaisesRegex(ValueError, "Invalid catalog"):
+                load_catalog(path)
+        (self.root / "pages.parquet").write_bytes(b"not parquet")
+        with redirect_stderr(io.StringIO()) as errors:
+            args = ["--catalog", str(self.catalog_path), "--curated-dir", str(self.root), "mcp"]
+            self.assertEqual(main(args), 1)
+        self.assertIn("pages.parquet", errors.getvalue())
+
+    def test_folder_names_are_not_patterns(self):
+        pages = (self.root / "pages.parquet").read_bytes()
+        for name in ("my [data]", "a*b", "a?b", "[a]b", "it's"):
+            for folder in (name, "acb", "ab"):  # The patterns above also match the last two.
+                (self.root / folder).mkdir(exist_ok=True)
+                (self.root / folder / "pages.parquet").write_bytes(pages)
+            folder = self.root / name
+            with (
+                self.subTest(name=name),
+                open_vault(catalog_path=self.catalog_path, curated_dir=folder) as vault,
+            ):
+                create_server(vault)
+                sql = vault.sql("SELECT count(*) FROM documents__pages").item()
+                self.assertEqual(sql, 120)
+                self.assertEqual(vault.load("documents.pages").height, 120)
+                self.assertEqual(vault.scan("documents.pages").collect().height, 120)
+
+    def test_each_export_gives_a_full_file_or_a_reason(self):
+        values = [
+            "1::HUGEINT",
+            "1.5::DECIMAL(38, 2)",
+            "INTERVAL 1 DAY",
+            "'x'::BLOB",
+            "'101'::BIT",
+            "MAP {1: 2}",
+            "[1]",
+            "{'a': 1}",
+            "uuid()",
+            "TIME '10:00'",
+            "NULL",
+            "'nan'::DOUBLE",
+            "1::BIGNUM",
+            "MAP {DATE '2025-01-01': 1}",
+        ]
+        folder = self.root / "types"
+        server = create_server(
+            open_vault(catalog_path=self.catalog_path, curated_dir=self.root), folder
+        )
+
+        async def check():
+            async with Client(server) as client:
+                files = 0
+                for value in values:
+                    sql = f"SELECT {value} AS v FROM range(3)"
+                    result = await client.call_tool("query", {"sql": sql})
+                    if result.is_error:
+                        self.assertIn("query: ", result.content[0].text, value)
+                    for file_format, read in (("csv", pl.read_csv), ("parquet", pl.read_parquet)):
+                        args = {"sql": sql, "file_format": file_format}
+                        result = await client.call_tool("export_query", args)
+                        if result.is_error:
+                            self.assertIn("export_query: ", result.content[0].text, value)
+                        else:
+                            files += 1
+                            self.assertEqual(read(result.structured_content["file"]).height, 3)
+                self.assertGreater(files, len(values))
+                self.assertEqual(len(list(folder.iterdir())), files)
+
+        asyncio.run(check())
+
+    def test_snapshot_keeps_totals_and_rejects_unknown_provinces(self):
+        path = Path(__file__).parents[1] / "demo/snapshot.py"
+        spec = importlib.util.spec_from_file_location("snapshot", path)
+        assert spec and spec.loader
+        snapshot = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(snapshot)
+        rng = random.Random(707)
+        old, new = ["3100", "9100", "9400"], ["9200", "9500", "9600", "9700"]
+        con = duckdb.connect()
+        self.addCleanup(con.close)
+        con.execute(
+            "CREATE TABLE regions AS SELECT unnest(?) AS region_id, unnest(?) AS is_post_2022_papua",
+            [old + new, [False] * 3 + [True] * 4],
+        )
+        con.execute("CREATE TABLE sources AS SELECT 'x' AS source_sha256, 'u' AS source_origin")
+        side = {
+            "table": "facts",
+            "select": "SELECT *, 'x' AS source_sha256, false AS partial FROM facts",
+        }
+        for trial in range(40):
+            values = {code: rng.randint(0, 99) for code in rng.sample(old + new, rng.randint(1, 7))}
+            bad = trial % 4 == 0
+            rows = {**values, "9999": 1} if bad else values
+            pl.DataFrame(
+                {"region_id": list(rows), "year": [2025] * len(rows), "value": list(rows.values())}
+            ).write_parquet(self.root / "facts.parquet")
+            for direct in (True, False):
+                if bad:
+                    with self.assertRaises(ValueError):
+                        snapshot._query_side(con, self.root, side, [2025], direct)
+                    continue
+                out = snapshot._query_side(con, self.root, side, [2025], direct)
+                expected = {c: v for c, v in values.items() if c in old}
+                if not direct:
+                    for code in set(values) & set(new):
+                        home = "9100" if code == "9200" else "9400"
+                        expected[home] = expected.get(home, 0) + values[code]
+                self.assertEqual({code: row[0] for (code, _), row in out.items()}, expected)

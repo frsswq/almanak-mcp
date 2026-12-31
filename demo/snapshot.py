@@ -68,91 +68,61 @@ def build(root: Path) -> dict:
     return result
 
 
-def _validate_and_register_sources(
-    source_catalog: list[list[str]],
-    source_index: dict[str, int],
-    row_sources: list[list[str]],
-    hosts: set[str],
-    label: str,
-    fmt: str,
-    context: str,
+def _register_sources(
+    catalog: list[list[str]], index: dict[str, int], rows: list[list[str]], side: dict, context: str
 ) -> list[int]:
     ids: list[int] = []
-    for sha, url in sorted(row_sources, key=lambda pair: (pair[0] or "", pair[1] or "")):
+    for sha, url in sorted(rows, key=lambda pair: (pair[0] or "", pair[1] or "")):
         u = urlsplit(url or "")
-        if not sha or u.scheme != "https" or u.netloc not in hosts:
+        if not sha or u.scheme != "https" or u.netloc not in side["hosts"]:
             raise ValueError(f"Check {context} source: {sha} / {url}")
-        idx = source_index.get(sha)
-        if idx is None:
-            idx = len(source_catalog)
-            source_index[sha] = idx
-            source_catalog.append([sha, url, label, fmt])
-        elif source_catalog[idx][1] != url:
+        idx = index.setdefault(sha, len(catalog))
+        if idx == len(catalog):
+            catalog.append([sha, url, side["sourceLabel"], side["sourceFormat"]])
+        elif catalog[idx][1] != url:
             raise ValueError(f"Conflicting URL for SHA {sha}")
-        if idx not in ids:
-            ids.append(idx)
-    if not ids:
-        raise ValueError(f"Missing sources for {context}")
+        ids.append(idx)
     return ids
 
 
 def _query_side(
-    con: duckdb.DuckDBPyConnection,
-    root: Path,
-    table: str,
-    select_sql: str,
-    years: list[int],
-    mode: str,
+    con: duckdb.DuckDBPyConnection, root: Path, side: dict, years: list[int], direct: bool
 ) -> dict[tuple[str, int], tuple[float, bool, list[list[str]]]]:
+    """Read one value for each province and year.
+
+    Direct figures cannot be added, so leave out the four provinces created in Papua in 2022.
+    Add all other figures to the original province.
+    """
+    table = side["table"]
     con.read_parquet(str(root / f"{table}.parquet")).create_view("facts", replace=True)
-    if mode == "direct":
-        sql = f"""
-            SELECT f.region_id AS code,
-                   f.year,
-                   any_value(f.value) AS val,
-                   count(*) AS cnt,
-                   bool_or(f.partial) AS is_partial,
-                   count(*) FILTER (
-                     WHERE f.value IS NULL OR r.region_id IS NULL
-                   ) AS invalid,
-                   list(DISTINCT [f.source_sha256, m.source_origin]) AS row_sources
-            FROM ({select_sql}) f
-            LEFT JOIN regions r USING (region_id)
-            LEFT JOIN sources m USING (source_sha256)
-            WHERE f.year IN (SELECT unnest(?)) AND NOT r.is_post_2022_papua
-            GROUP BY 1, 2
-            ORDER BY 1, 2
-        """
-    else:
-        sql = f"""
-            SELECT CASE WHEN NOT r.is_post_2022_papua THEN f.region_id
-                        WHEN f.region_id = '9200' THEN '9100' ELSE '9400' END AS code,
-                   f.year,
-                   sum(f.value) AS val,
-                   count(*) AS cnt,
-                   bool_or(f.partial) AS is_partial,
-                   count(*) FILTER (
-                     WHERE f.value IS NULL OR f.value < 0 OR r.region_id IS NULL
-                   ) AS invalid,
-                   list(DISTINCT [f.source_sha256, m.source_origin]) AS row_sources
-            FROM ({select_sql}) f
-            LEFT JOIN regions r USING (region_id)
-            LEFT JOIN sources m USING (source_sha256)
-            WHERE f.year IN (SELECT unnest(?))
-            GROUP BY 1, 2
-            ORDER BY 1, 2
-        """
+    original = """CASE WHEN NOT r.is_post_2022_papua THEN f.region_id
+                       WHEN f.region_id = '9200' THEN '9100' ELSE '9400' END"""
+    sql = f"""
+        SELECT {"f.region_id" if direct else original} AS code, f.year, sum(f.value), count(*),
+               bool_or(f.partial),
+               count(*) FILTER (
+                 WHERE f.value IS NULL OR r.region_id IS NULL {"" if direct else "OR f.value < 0"}
+               ),
+               list(DISTINCT [f.source_sha256, m.source_origin])
+        FROM ({side["select"]}) f
+        LEFT JOIN regions r USING (region_id)
+        LEFT JOIN sources m USING (source_sha256)
+        WHERE f.year IN (SELECT unnest(?))
+          {"AND r.is_post_2022_papua IS NOT TRUE" if direct else ""}
+        GROUP BY 1, 2
+        ORDER BY 1, 2
+    """
     out: dict[tuple[str, int], tuple[float, bool, list[list[str]]]] = {}
-    for code, year, value, cnt, is_partial, invalid, row_sources in con.execute(sql, [years]).fetchall():
-        if invalid or not row_sources:
-            raise ValueError(f"Invalid rows in {table} for {code}/{year}")
-        if mode == "direct" and cnt != 1:
-            raise ValueError(f"Expected 1 row in {table} for {code}/{year}, got {cnt}")
-        out[(code, int(year))] = (float(value), bool(is_partial), row_sources)
+    for code, year, value, count, partial, invalid, sources in con.execute(sql, [years]).fetchall():
+        if invalid or (direct and count != 1):
+            raise ValueError(f"Check {count} rows in {table} for {code}/{year}")
+        out[(code, int(year))] = (float(value), bool(partial), sources)
     return out
 
 
-def _compact_year_sources(per_year: dict[int, dict[str, list[int]]], years: list[int]) -> dict[int, object]:
+def _compact_year_sources(
+    per_year: dict[int, dict[str, list[int]]], years: list[int]
+) -> dict[int, object]:
     """Store a flat list when every reporting province in a year shares identical sources."""
     compacted: dict[int, object] = {}
     for year in years:
@@ -184,74 +154,41 @@ def build_indicators(root: Path, regions: dict) -> dict:
             continue
         name = item["id"]
         spec = item["build"]
-        y_start, y_end = spec["years"]
-        years = list(range(y_start, y_end + 1))
-        digits = int(spec["digits"])
+        years = list(range(spec["years"][0], spec["years"][1] + 1))
+        digits = spec["digits"] or None
         series: dict[str, dict[int, float | int | None]] = {
             code: {year: None for year in years} for code in region_codes
         }
         per_year_sources: dict[int, dict[str, list[int]]] = {}
         partial: list[list[object]] = []
 
-        if spec["type"] in ("sum", "direct"):
-            rows = _query_side(con, root, spec["table"], spec["select"], years, spec["type"])
-            hosts = set(spec["hosts"])
-            label = item["sourceLabel"]
-            fmt = item["sourceFormat"]
-            for (code, year), (value, is_partial, row_sources) in sorted(rows.items()):
-                if code not in series:
-                    raise ValueError(f"Unknown province {code} in {name}")
-                ids = _validate_and_register_sources(
-                    source_catalog, source_index, row_sources, hosts, label, fmt, f"{name}/{code}/{year}"
-                )
-                per_year_sources.setdefault(year, {})[code] = ids
-                series[code][year] = round(value, digits) if digits else round(value)
-                if is_partial:
-                    partial.append([code, year])
-        elif spec["type"] == "ratio":
-            num_spec = spec["numerator"]
-            den_spec = spec["denominator"]
-            num_rows = _query_side(con, root, num_spec["table"], num_spec["select"], years, "sum")
-            den_rows = _query_side(con, root, den_spec["table"], den_spec["select"], years, "sum")
-            scale = float(spec["scale"])
-            num_hosts = set(num_spec["hosts"])
-            den_hosts = set(den_spec["hosts"])
-            for (code, year), (num_val, num_partial, num_sources) in sorted(num_rows.items()):
-                if code not in series:
-                    raise ValueError(f"Unknown province {code} in {name}")
-                den = den_rows.get((code, year))
-                if den is None:
-                    continue
-                den_val, den_partial, den_sources = den
-                if den_val <= 0:
-                    continue
-                ids = _validate_and_register_sources(
-                    source_catalog,
-                    source_index,
-                    num_sources,
-                    num_hosts,
-                    num_spec["sourceLabel"],
-                    num_spec["sourceFormat"],
-                    f"{name}:num/{code}/{year}",
-                )
-                for idx in _validate_and_register_sources(
-                    source_catalog,
-                    source_index,
-                    den_sources,
-                    den_hosts,
-                    den_spec["sourceLabel"],
-                    den_spec["sourceFormat"],
-                    f"{name}:den/{code}/{year}",
-                ):
-                    if idx not in ids:
-                        ids.append(idx)
-                per_year_sources.setdefault(year, {})[code] = ids
-                ratio_val = (num_val * scale) / den_val
-                series[code][year] = round(ratio_val, digits) if digits else round(ratio_val)
-                if num_partial or den_partial:
-                    partial.append([code, year])
+        if spec["type"] == "ratio":
+            sides = [spec["numerator"], spec["denominator"]]
+        elif spec["type"] in ("sum", "direct"):
+            sides = [{**item, **spec}]
         else:
             raise ValueError(f"Unknown build type {spec['type']} for {name}")
+        first, *rest = [
+            _query_side(con, root, side, years, spec["type"] == "direct") for side in sides
+        ]
+        for (code, year), row in first.items():
+            if code not in series:
+                raise ValueError(f"Unknown province {code} in {name}")
+            parts = [row, *(rows[code, year] for rows in rest if (code, year) in rows)]
+            if len(parts) < len(sides) or any(part[0] <= 0 for part in parts[1:]):
+                continue
+            ids = [
+                idx
+                for side, part in zip(sides, parts)
+                for idx in _register_sources(
+                    source_catalog, source_index, part[2], side, f"{name}/{code}/{year}"
+                )
+            ]
+            per_year_sources.setdefault(year, {})[code] = list(dict.fromkeys(ids))
+            value = row[0] if len(parts) == 1 else row[0] * float(spec["scale"]) / parts[1][0]
+            series[code][year] = round(value, digits)
+            if any(part[1] for part in parts):
+                partial.append([code, year])
 
         compacted = _compact_year_sources(per_year_sources, years)
         if set(compacted) != set(years) or set(series) != set(regions):

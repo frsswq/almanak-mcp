@@ -44,11 +44,10 @@ class Catalog:
         self.storage = storage
         self.tables = tables
         self.root_dir = root_dir
-        self._by_view: dict[str, TableSpec] = {}
-        for spec in tables.values():
-            if spec.view_name in self._by_view:
-                raise ValueError(f"Duplicate SQL view name '{spec.view_name}'.")
-            self._by_view[spec.view_name] = spec
+        self._by_view = {spec.view_name: spec for spec in tables.values()}
+        # SQL names ignore case, so two views that differ only in case replace each other.
+        if len({view.lower() for view in self._by_view}) != len(tables):
+            raise ValueError("Two catalog tables have the same SQL view name.")
 
     @property
     def default_curated_dir(self) -> Path:
@@ -89,53 +88,51 @@ class Catalog:
 
 def load_catalog(catalog_path: Path | str | None = None) -> Catalog:
     path = Path(catalog_path) if catalog_path is not None else Path.cwd() / "catalog.yaml"
-    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    try:
+        return _parse_catalog(yaml.safe_load(path.read_text(encoding="utf-8")), path)
+    except (yaml.YAMLError, AttributeError, KeyError, TypeError) as exc:
+        raise ValueError(f"Invalid catalog in {path}. {type(exc).__name__}: {exc}") from exc
+
+
+def _parse_catalog(raw: Any, path: Path) -> Catalog:
     if not isinstance(raw, dict) or not raw.get("vault_name"):
         raise ValueError(f"Invalid catalog in {path}.")
 
-    storage = StorageConfig((raw.get("storage") or {}).get("hf_curated_repo"))
     tables: dict[str, TableSpec] = {}
 
     def add(
-        qualified: str,
-        view: str,
+        name: str,
         meta: dict[str, Any],
         category: Literal["dimension", "domain", "manifest"],
         domain: str | None = None,
-        join_key_field: str | None = None,
+        join_key_field: str = "",
     ) -> None:
+        qualified = name if domain is None else f"{domain}.{name}"
+        if qualified in tables:
+            raise ValueError(f"Duplicate table '{qualified}' in {path}.")
         tables[qualified] = TableSpec(
             qualified_name=qualified,
-            view_name=view,
+            view_name=name if domain is None else f"{domain}__{name}",
             rel_path=str(meta["path"]),
             category=category,
             domain=domain,
             primary_key=tuple(meta.get("primary_key") or ()),
-            join_keys=tuple(meta.get(join_key_field) or ()) if join_key_field else (),
+            join_keys=tuple(meta.get(join_key_field) or ()),
             description=str(meta.get("description", "")),
         )
 
-    for dim_name, meta in (raw.get("dimensions") or {}).items():
-        add(dim_name, dim_name, meta, "dimension", join_key_field="primary_key")
-
-    for domain_name, domain_meta in (raw.get("domains") or {}).items():
-        for tbl_name, meta in ((domain_meta or {}).get("tables") or {}).items():
-            add(
-                f"{domain_name}.{tbl_name}",
-                f"{domain_name}__{tbl_name}",
-                meta,
-                "domain",
-                domain=domain_name,
-                join_key_field="join_keys",
-            )
-
-    for manifest_name, meta in (raw.get("manifests") or {}).items():
-        add(manifest_name, manifest_name, meta, "manifest")
+    for name, meta in (raw.get("dimensions") or {}).items():
+        add(name, meta, "dimension", join_key_field="primary_key")
+    for domain, domain_meta in (raw.get("domains") or {}).items():
+        for name, meta in ((domain_meta or {}).get("tables") or {}).items():
+            add(name, meta, "domain", domain, "join_keys")
+    for name, meta in (raw.get("manifests") or {}).items():
+        add(name, meta, "manifest")
 
     return Catalog(
         vault_name=str(raw["vault_name"]),
         description=str(raw.get("description", "")),
-        storage=storage,
+        storage=StorageConfig((raw.get("storage") or {}).get("hf_curated_repo")),
         tables=tables,
         root_dir=path.resolve().parent,
     )
