@@ -126,3 +126,5 @@ uv run python demo/map.py /path/to/curated /path/to/geoBoundaries.geojson
 ```
 
 After changing the public files, rebuild the site before deploying the Worker so that the two copies stay in sync.
+A deploy removes the files of the previous build.
+[The recovery script](../demo/web/public/recover.js) loads the page again if an open tab asks for one of those files.

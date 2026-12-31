@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import worker from "./worker.mjs";
 import indicators from "./indicators.json" with { type: "json" };
 import map from "./map.json" with { type: "json" };
@@ -261,6 +263,7 @@ test("Worker rewrites OpenGraph tags per URL and renders dynamic SVG cards", asy
   const again = await send("/", { headers: { "If-None-Match": '"a"' } }, envWithAssets);
   assert.equal(again.status, 200);
   assert.equal(again.headers.get("etag"), null);
+  assert.equal(again.headers.get("cache-control"), "no-cache");
   assert.match(await again.text(), /Explore Indonesia by province/);
 
   const cmpPage = await send("/?view=compare&x=investment&y=transfers&year=2025", {}, envWithAssets);
@@ -279,6 +282,38 @@ test("Worker rewrites OpenGraph tags per URL and renders dynamic SVG cards", asy
   const cmpCard = await send("/card.svg?view=compare&x=investment&y=layoffs&province=7200&year=2025");
   assert.equal(cmpCard.status, 200);
   assert.match(await cmpCard.text(), /Sulawesi Tengah/);
+});
+
+test("A page from an old build reloads when its files are gone, at most three times", () => {
+  const code = readFileSync(new URL("./web/public/recover.js", import.meta.url), "utf8");
+  const saved = new Map();
+  let reloads = 0;
+  const load = (type, event, onLine = true) => {
+    const listeners = {};
+    runInNewContext(code, {
+      addEventListener: (name, listener) => (listeners[name] = listener),
+      location: { reload: () => reloads++ },
+      navigator: { onLine },
+      sessionStorage: {
+        getItem: (key) => saved.get(key) ?? null,
+        setItem: (key, value) => saved.set(key, value),
+      },
+      setTimeout: (callback) => callback(),
+    });
+    listeners[type](event);
+    listeners[type](event);
+  };
+  const gone = { target: { src: "https://example.org/assets/index-old.js" } };
+  load("error", { target: { src: "https://example.org/mark.svg" } });
+  load("error", { target: {} });
+  load("vite:preloadError", {}, false);
+  assert.equal(reloads, 0);
+  load("error", gone);
+  assert.equal(reloads, 1);
+  load("vite:preloadError", {});
+  load("error", { target: { href: "https://example.org/assets/index-old.css" } });
+  load("error", gone);
+  assert.equal(reloads, 3);
 });
 
 test("Reject unsupported tools, bad inputs, invalid origins, large requests and excess traffic", async () => {

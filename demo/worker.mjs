@@ -252,7 +252,8 @@ export default {
       headers.delete("ETag");
       headers.delete("Content-Length");
       headers.set("Content-Type", "text/html; charset=utf-8");
-      headers.set("Cache-Control", "public, max-age=300");
+      // An old page asks for files that a new deploy removed, so always get the current page.
+      headers.set("Cache-Control", "no-cache");
       return new Response(request.method === "HEAD" ? null : html, {
         status: asset.status,
         headers,
