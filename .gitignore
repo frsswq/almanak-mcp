@@ -6,3 +6,5 @@ dist/
 data/
 *.parquet
 uv.lock
+
+.wrangler/

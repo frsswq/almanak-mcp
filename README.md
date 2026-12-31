@@ -7,6 +7,27 @@ Almanak MCP runs on your computer and can also query your own Parquet files.
 Almanak connects Pi, Codex, Claude Code, Antigravity, Grok Build, and other MCP clients to DuckDB.
 Your assistant can inspect tables, run read-only SQL, search document pages, trace sources, and export results.
 
+## Try the public demo
+
+[How much rice could a monthly minimum wage buy in Jakarta?](https://almanak.farissaifuddin.com/?province=3100&food=rice&year=2025)
+Change the province, food, or year to compare results across Indonesia.
+Each result links to the Ministry of Manpower wage workbook and Bank Indonesia price records.
+You can use the website without an account or installation.
+
+To ask an AI assistant, add `https://almanak.farissaifuddin.com/mcp` as a Streamable HTTP server.
+The public server needs no token.
+
+```sh
+codex mcp add almanak-explorer --url https://almanak.farissaifuddin.com/mcp
+```
+
+> How many kilograms of rice could one monthly minimum wage buy in Jakarta and Bali in 2025?
+> Compare the two provinces and cite both sources.
+
+The public server has three tools for a fixed sample.
+[See the calculation and the MCP tools](docs/demo.md).
+For SQL queries, document search, or exports, use the local server below.
+
 ## Get started
 
 You need [uv](https://docs.astral.sh/uv/) and an MCP client.
@@ -16,14 +37,14 @@ git clone https://github.com/frsswq/almanak-mcp.git
 cd almanak-mcp
 ```
 
-Choose the [Indonesian data](#use-the-indonesian-data), the [demo](#try-it-with-three-orders), or [your own files](#connect-your-data).
+Choose the [Indonesian data](#use-the-indonesian-data), the [offline example](#try-it-with-three-orders), or [your own files](#connect-your-data).
 Replace `codex` in the examples with `pi`, `claude`, `antigravity`, `grok`, `gemini`, or `opencode` for another client.
 
 ## Use the Indonesian data
 
 Sign in to Hugging Face and [request access to Almanak](https://huggingface.co/datasets/frsswq/almanak).
 The dataset owner reviews each request.
-While you wait, browse the [table catalog](src/almanak/indonesia.yaml) or [try the demo](#try-it-with-three-orders).
+While you wait, browse the [table catalog](src/almanak/indonesia.yaml) or [try the public demo](#try-the-public-demo).
 
 After approval, use the same account to download the data and register your client.
 
@@ -106,7 +127,7 @@ For your own data, replace `--demo` with `--catalog /path/to/catalog.yaml`.
 | [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | `uv run almanak --demo mcp-config vscode` | Your profile's `mcp.json` |
 | Other local stdio clients | `uv run almanak --demo mcp-config` | Use the printed `command` and `args` |
 
-## MCP tools
+## Local MCP tools
 
 | Tool | What it does |
 | --- | --- |

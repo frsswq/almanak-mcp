@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="96" height="96" fill="#111">
+  <title>Almanak</title>
+  <path d="M0 16V0H16V16L8 1Z"/>
+  <circle cx="8" cy="12" r="4" fill="#F04424"/>
+</svg>

@@ -1,0 +1,12 @@
+{
+  "name": "almanak-explorer",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{"pattern": "almanak.farissaifuddin.com", "custom_domain": true}],
+  "assets": {"directory": "./web/dist"},
+  "ratelimits": [
+    {"name": "REQUESTS", "namespace_id": "742601", "simple": {"limit": 60, "period": 60}}
+  ]
+}
