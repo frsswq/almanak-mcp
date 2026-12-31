@@ -100,9 +100,20 @@
 }
 .tabs {
   display: flex;
-  gap: 1.375rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  overflow-x: auto;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tab-group {
+  display: flex;
+  gap: 1.25rem;
 }
 .tabs button {
   padding-block: 0.625rem;
@@ -277,7 +288,8 @@ h1 {
 }
 .sources dl {
   display: flex;
-  gap: 2rem;
+  flex-wrap: wrap;
+  gap: 1.5rem;
 }
 dt {
   font-size: 0.8125rem;
@@ -298,6 +310,132 @@ dd {
   text-decoration: underline;
   text-decoration-color: var(--input);
   text-underline-offset: 0.25rem;
+}
+.workbench-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding-bottom: 2rem;
+}
+.workbench-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.compare-controls,
+.mcp-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 0.75rem;
+}
+.scatter-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.scatter-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: baseline;
+  min-height: 1.5rem;
+  font-size: 0.875rem;
+}
+.scatter-svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.scatter-grid {
+  stroke: var(--border);
+  stroke-width: 1px;
+}
+.scatter-axis {
+  stroke: var(--muted-foreground);
+  stroke-width: 1px;
+}
+.scatter-tick {
+  fill: var(--muted-foreground);
+  font-size: 11px;
+}
+.scatter-label {
+  fill: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+}
+.scatter-point {
+  cursor: pointer;
+}
+.scatter-tag {
+  fill: var(--foreground);
+  stroke: var(--background);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 12px;
+  font-weight: 500;
+  pointer-events: none;
+}
+.data-table-wrap {
+  overflow-x: auto;
+  border-top: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.data-table th {
+  padding: 0.625rem 0.75rem 0.625rem 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.data-table td {
+  padding: 0.625rem 0.75rem 0.625rem 0;
+  vertical-align: middle;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.dossier-row {
+  cursor: pointer;
+}
+.mcp-console {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.code-block {
+  max-height: 22rem;
+  overflow: auto;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-lg);
+  background: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  scrollbar-width: thin;
+}
+.sql-editor {
+  width: 100%;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--background);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+.sql-editor:focus {
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
 }
 @media (width < 48rem) {
   .plot[data-dense="true"] {
@@ -373,10 +511,10 @@ dd {
   }
 }
 @media (width >= 64rem) and (height >= 37rem) {
-  .page {
+  .page[data-mode="map"] {
     height: 100dvh;
   }
-  main {
+  .page[data-mode="map"] main {
     gap: clamp(0.5rem, 2vh, 1.5rem);
     padding-block: clamp(0.75rem, 2.5vh, 1.75rem);
   }
@@ -400,6 +538,9 @@ dd {
   }
   .source:hover {
     text-decoration-color: currentColor;
+  }
+  .dossier-row:hover {
+    background: var(--muted);
   }
 }
 @media (prefers-reduced-motion: reduce) {

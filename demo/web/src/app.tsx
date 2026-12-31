@@ -1,5 +1,5 @@
-import { ArrowUpRight, Check, Copy, Link2 } from "lucide-react";
-import { useId, useState } from "react";
+import { ArrowUpRight, Link2 } from "lucide-react";
+import { lazy, Suspense, useEffect, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -20,26 +20,38 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { answer, foods, provinces, region, yearsFor } from "../../model.mjs";
+import { exportQuestion } from "../../export.mjs";
+import { answer, commonYears, yearsFor } from "../../model.mjs";
+import { CopyButton } from "./copy-button";
+import { ExportDialog } from "./export-dialog";
 import { ProvinceMap } from "./province-map";
-import type { Question, Result, Source } from "./questions";
-import { isQuestion, rupiah, tabs, views } from "./questions";
+import type { Filters, Question, Result, Source } from "./questions";
+import {
+  cardUrl,
+  foodOptions,
+  initialFilters,
+  nearestYear,
+  provinceOptions,
+  rupiah,
+  shareUrl,
+  shortHash,
+  tabs,
+  views,
+  workbenchTabs,
+} from "./questions";
+
+const CompareView = lazy(async () => {
+  const mod = await import("./compare-view");
+  return { default: mod.CompareView };
+});
+const McpView = lazy(async () => {
+  const mod = await import("./mcp-view");
+  return { default: mod.McpView };
+});
+const SqlView = lazy(() => import("./sql-view"));
 
 const repository = "https://github.com/frsswq/almanak-mcp";
-const endpoint = `${location.origin}/mcp`;
-const provinceOptions = Object.entries(provinces)
-  .map(([value, label]) => ({ value, label }))
-  .toSorted((a, b) => a.label.localeCompare(b.label));
-const foodOptions = foods.map((value) => ({
-  value,
-  label: value.charAt(0).toUpperCase() + value.slice(1),
-}));
-interface Filters {
-  question: Question;
-  province: string;
-  food: string;
-  year: number;
-}
+
 declare module "react" {
   interface CSSProperties {
     "--length"?: string;
@@ -47,91 +59,13 @@ declare module "react" {
 }
 type Change = (next: Partial<Filters>) => void;
 
-const nearestYear = (question: Question, year: number) => {
-  const years = yearsFor(question);
-  return years.includes(year) ? year : (years.at(-1) ?? year);
-};
-
-const initialFilters = (): Filters => {
-  const params = new URLSearchParams(location.search);
-  const requested = params.get("question");
-  const question = isQuestion(requested) ? requested : "food";
-  const food = params.get("food") ?? "rice";
-  let province = "3100";
-  try {
-    province = region(params.get("province") ?? province);
-  } catch {
-    province = "3100";
-  }
-  return {
-    question,
-    province,
-    food: foods.includes(food) ? food : "rice",
-    year: nearestYear(question, Number(params.get("year"))),
-  };
-};
-
-const shareUrl = ({ question, province, food, year }: Filters) => {
-  const url = new URL(location.href);
-  url.hash = "";
-  url.search = new URLSearchParams({
-    question,
-    province,
-    ...(question === "food" && { food }),
-    year: String(year),
-  }).toString();
-  return url.href;
-};
-
-const CopyButton = ({
-  text,
-  label,
-  icon: Action = Copy,
-}: {
-  text: string;
-  label: string;
-  icon?: typeof Copy;
-}) => {
-  const [status, setStatus] = useState<"ready" | "copied" | "manual">("ready");
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setStatus("copied");
-      setTimeout(() => setStatus("ready"), 1500);
-    } catch {
-      setStatus("manual");
-    }
-  };
-  if (status === "manual") {
-    return (
-      <input
-        aria-label={label}
-        className="h-10 w-full min-w-0 rounded-md border px-2 text-sm"
-        readOnly
-        value={text}
-        ref={(element) => element?.select()}
-      />
-    );
-  }
-  const copied = status === "copied";
-  const Icon = copied ? Check : Action;
-  return (
-    <Button
-      variant="ghost"
-      onClick={copy}
-      aria-label={copied ? "Copied" : label}
-      title={copied ? "Copied" : label}
-      size="icon-lg"
-    >
-      <Icon />
-    </Button>
-  );
-};
-
 const Header = ({
-  filters,
-  selected,
-}: { filters: Filters } & Pick<Result, "selected">) => (
+  mode,
+  openMcp,
+}: {
+  mode: Filters["mode"];
+  openMcp: () => void;
+}) => (
   <header className="flex items-center justify-between py-3">
     <a
       href="/"
@@ -180,43 +114,13 @@ const Header = ({
           alt=""
         />
       </Button>
-      <Dialog>
-        <DialogTrigger render={<Button className="ml-2 sm:ml-1" />}>
-          Connect MCP
-        </DialogTrigger>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Connect MCP</DialogTitle>
-            <DialogDescription>
-              Add this URL to your AI assistant as an MCP server. You do not
-              need an account.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 has-[input]:[&>code]:hidden">
-            <code className="min-w-0 text-xs break-all select-all">
-              {endpoint}
-            </code>
-            <CopyButton text={endpoint} label="Copy server URL" />
-          </div>
-          <div className="grid gap-1 text-sm">
-            <h3 className="font-medium">Example question</h3>
-            <p>
-              {views[filters.question].example(
-                selected.province,
-                selected.year,
-                filters.food
-              )}{" "}
-              Cite the sources.
-            </p>
-          </div>
-          <a
-            className="text-sm underline underline-offset-4"
-            href={`${repository}#use-the-indonesian-data`}
-          >
-            Request the full dataset
-          </a>
-        </DialogContent>
-      </Dialog>
+      <Button
+        className="ml-2 sm:ml-1"
+        variant={mode === "mcp" || mode === "sql" ? "secondary" : "default"}
+        onClick={openMcp}
+      >
+        Connect MCP
+      </Button>
     </div>
   </header>
 );
@@ -354,132 +258,292 @@ const Trend = ({
 
 const SourceList = ({
   selected,
-  question,
+  filters,
 }: Pick<Result, "selected"> & {
-  question: Question;
-}) => (
-  <div className="sources">
-    <dl>
-      {selected.sources.map((item: Source) => (
-        <div key={item.label}>
-          <dt>{item.measure ?? "Source"}</dt>
-          {item.amount !== undefined && <dd>{rupiah.format(item.amount)}</dd>}
-          <dd>
-            <a
-              className="source"
-              href={item.url}
-              target="_blank"
-              rel="noreferrer"
-              title={`${item.format} file`}
-            >
-              {item.label}
-              <span className="sr-only"> {item.format} file</span>
-              <ArrowUpRight aria-hidden="true" className="size-3.5" />
-            </a>
-          </dd>
-        </div>
-      ))}
-    </dl>
-    <Dialog>
-      <DialogTrigger render={<Button variant="outline" />}>
-        View calculation
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Calculation</DialogTitle>
-          <DialogDescription>{views[question].method}</DialogDescription>
-        </DialogHeader>
-        {"days" in selected && (
-          <p>
-            This price is the average of {selected.days} daily prices. Only
-            provinces with data for all eight years are included.
-          </p>
+  filters: Filters;
+}) => {
+  const { question } = filters;
+  const displayedSources = selected.sources.slice(0, 2);
+  const extraCount = selected.sources.length - displayedSources.length;
+
+  return (
+    <div className="sources">
+      <dl>
+        {displayedSources.map((item: Source) => (
+          <div key={item.sha256}>
+            <dt>{item.measure ?? "Source"}</dt>
+            {item.amount !== undefined && <dd>{rupiah.format(item.amount)}</dd>}
+            <dd>
+              <a
+                className="source"
+                href={item.url}
+                target="_blank"
+                rel="noreferrer"
+                title={`${item.format} file (${item.sha256})`}
+              >
+                {item.label}
+                <span className="sr-only"> {item.format} file</span>
+                <ArrowUpRight aria-hidden="true" className="size-3.5" />
+              </a>
+            </dd>
+          </div>
+        ))}
+        {extraCount > 0 && (
+          <div>
+            <dt>Additional files</dt>
+            <dd className="text-muted-foreground text-xs leading-7">
+              +{extraCount} source files
+            </dd>
+          </div>
         )}
-        <p>
-          The map divides the provinces into five groups of similar size, from
-          the lowest values to the highest.
-        </p>
-        <a
-          className="w-fit underline underline-offset-4"
-          href={`${repository}/blob/main/docs/demo.md`}
-        >
-          Check the calculation on GitHub
-        </a>
-        <p className="text-muted-foreground">
-          Map outlines ©{" "}
-          <a
-            className="underline underline-offset-4"
-            href="https://www.openstreetmap.org/copyright"
-          >
-            OpenStreetMap contributors
-          </a>
-          , through geoBoundaries. Province borders from 2017.
-        </p>
-      </DialogContent>
-    </Dialog>
-  </div>
-);
+      </dl>
+      <div className="flex flex-wrap items-center gap-2">
+        <ExportDialog
+          title={`Export ${views[question].label.toLowerCase()} (${selected.year})`}
+          description="Download all 34 provinces with official source links and SHA-256 verification hashes."
+          bundle={() =>
+            exportQuestion({
+              question,
+              province: filters.province,
+              food: filters.food,
+              year: selected.year,
+            })
+          }
+          sources={selected.sources}
+          svgCardUrl={cardUrl(filters)}
+        />
+        <Dialog>
+          <DialogTrigger render={<Button variant="outline" />}>
+            View calculation
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Calculation and provenance</DialogTitle>
+              <DialogDescription>{views[question].method}</DialogDescription>
+            </DialogHeader>
+            {"days" in selected && (
+              <p>
+                This price is the average of {selected.days} daily prices. Only
+                provinces with data for all eight years are included.
+              </p>
+            )}
+            <p>
+              The map divides the provinces into five groups of similar size,
+              from the lowest values to the highest.
+            </p>
+            <div className="flex flex-col gap-1.5">
+              <h3 className="text-muted-foreground text-xs font-medium">
+                Source SHA-256 hashes
+              </h3>
+              <ul className="flex max-h-40 [scrollbar-width:thin] flex-col gap-1 overflow-y-auto">
+                {selected.sources.map((item: Source) => (
+                  <li
+                    key={item.sha256}
+                    className="bg-muted flex items-center justify-between gap-2 rounded-md px-2.5 py-1 text-xs"
+                  >
+                    <span className="truncate">
+                      {item.label}:{" "}
+                      <code className="text-muted-foreground font-mono">
+                        {shortHash(item.sha256)}
+                      </code>
+                    </span>
+                    <CopyButton
+                      text={item.sha256}
+                      label={`Copy SHA-256 for ${item.label}`}
+                      size="icon-sm"
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <a
+              className="w-fit underline underline-offset-4"
+              href={`${repository}/blob/main/docs/demo.md`}
+            >
+              Check the calculation on GitHub
+            </a>
+            <p className="text-muted-foreground">
+              Map outlines ©{" "}
+              <a
+                className="underline underline-offset-4"
+                href="https://www.openstreetmap.org/copyright"
+              >
+                OpenStreetMap contributors
+              </a>
+              , through geoBoundaries. Province borders from 2017.
+            </p>
+          </DialogContent>
+        </Dialog>
+      </div>
+    </div>
+  );
+};
 
 export const App = () => {
   const [filters, setFilters] = useState(initialFilters);
-  const { question } = filters;
-  const data = answer(filters);
-  const link = shareUrl(filters);
+  const { mode, question } = filters;
+
+  const mapYear = nearestYear(yearsFor(question), filters.year);
+  const data = answer({
+    question,
+    province: filters.province,
+    food: filters.food,
+    year: mapYear,
+  });
+  const link = shareUrl({
+    ...filters,
+    year: mode === "map" ? mapYear : filters.year,
+  });
+
   const change: Change = (next) => {
     const updated = { ...filters, ...next };
-    updated.year = nearestYear(updated.question, updated.year);
+    const available =
+      updated.mode === "compare"
+        ? commonYears(updated.x, updated.y)
+        : yearsFor(updated.question);
+    updated.year = nearestYear(available, updated.year);
     setFilters(updated);
     history.replaceState(null, "", shareUrl(updated));
   };
+
+  useEffect(() => {
+    if (mode === "compare") {
+      document.title = `${views[filters.x].label} vs. ${views[filters.y].label} (${filters.year}) - Almanak`;
+      return;
+    }
+    if (mode === "sql") {
+      document.title = "SQL workbench - Almanak";
+      return;
+    }
+    if (mode === "mcp") {
+      document.title = "Live MCP server - Almanak";
+      return;
+    }
+    document.title = `${data.selected.province} - ${views[question].label} (${data.selected.year}) - Almanak`;
+  }, [
+    mode,
+    question,
+    filters.x,
+    filters.y,
+    filters.year,
+    data.selected.province,
+    data.selected.year,
+  ]);
+
   return (
-    <div className="page">
-      <Header filters={filters} selected={data.selected} />
-      <nav className="tabs" aria-label="Questions">
-        {tabs.map((tab) => (
-          <button
-            type="button"
-            key={tab}
-            aria-pressed={tab === question}
-            onClick={() => change({ question: tab })}
-          >
-            {views[tab].tab}
-          </button>
-        ))}
+    <div className="page" data-mode={mode}>
+      <Header mode={mode} openMcp={() => change({ mode: "mcp" })} />
+      <nav className="tabs" aria-label="Views">
+        <div className="tab-group">
+          {tabs.map((tab) => (
+            <button
+              type="button"
+              key={tab}
+              aria-pressed={mode === "map" && tab === question}
+              onClick={() => change({ mode: "map", question: tab })}
+            >
+              {views[tab].tab}
+            </button>
+          ))}
+        </div>
+        <div className="tab-group">
+          {workbenchTabs.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              aria-pressed={mode === item.id}
+              onClick={() => change({ mode: item.id })}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
       </nav>
+
       <main>
-        <div className="top">
-          <h1>{views[question].title}</h1>
-          <div className="controls">
-            {question === "food" && (
-              <Picker
-                label="Food"
-                items={foodOptions}
-                value={filters.food}
-                change={(food) => change({ food })}
+        {mode === "map" && (
+          <>
+            <div className="top">
+              <h1>{views[question].title}</h1>
+              <div className="controls">
+                {question === "food" && (
+                  <Picker
+                    label="Food"
+                    items={foodOptions}
+                    value={filters.food}
+                    change={(food) => change({ food })}
+                  />
+                )}
+                <Picker
+                  label="Province"
+                  items={provinceOptions}
+                  value={filters.province}
+                  change={(province) => change({ province })}
+                />
+                <CopyButton
+                  icon={Link2}
+                  key={link}
+                  label="Copy link"
+                  text={link}
+                />
+              </div>
+            </div>
+            <div className="stage">
+              <ProvinceMap
+                data={data}
+                format={views[question].format}
+                linkTo={(province) =>
+                  shareUrl({ ...filters, mode: "map", province, year: mapYear })
+                }
+                select={(province) => change({ province })}
               />
-            )}
-            <Picker
-              label="Province"
-              items={provinceOptions}
-              value={filters.province}
-              change={(province) => change({ province })}
-            />
-            <CopyButton icon={Link2} key={link} label="Copy link" text={link} />
-          </div>
-        </div>
-        <div className="stage">
-          <ProvinceMap
-            data={data}
-            format={views[question].format}
-            linkTo={(province) => shareUrl({ ...filters, province })}
-            select={(province) => change({ province })}
-          />
-          <Answer data={data} filters={filters} />
-        </div>
-        <div className="bottom">
-          <Trend data={data} question={question} change={change} />
-          <SourceList selected={data.selected} question={question} />
-        </div>
+              <Answer data={data} filters={filters} />
+            </div>
+            <div className="bottom">
+              <Trend data={data} question={question} change={change} />
+              <SourceList
+                selected={data.selected}
+                filters={{ ...filters, year: mapYear }}
+              />
+            </div>
+          </>
+        )}
+
+        {mode === "compare" && (
+          <Suspense
+            fallback={
+              <p className="text-muted-foreground text-sm">
+                Loading comparison view...
+              </p>
+            }
+          >
+            <CompareView filters={filters} change={change} />
+          </Suspense>
+        )}
+
+        {mode === "sql" && (
+          <Suspense
+            fallback={
+              <p className="text-muted-foreground text-sm">
+                Loading SQL workbench...
+              </p>
+            }
+          >
+            <SqlView />
+          </Suspense>
+        )}
+
+        {mode === "mcp" && (
+          <Suspense
+            fallback={
+              <p className="text-muted-foreground text-sm">
+                Loading MCP runner...
+              </p>
+            }
+          >
+            <McpView filters={filters} />
+          </Suspense>
+        )}
       </main>
     </div>
   );

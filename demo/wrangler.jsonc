@@ -5,7 +5,11 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{"pattern": "almanak.farissaifuddin.com", "custom_domain": true}],
-  "assets": {"directory": "./web/dist"},
+  "assets": {
+    "directory": "./web/dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/card.svg"]
+  },
   "ratelimits": [
     {"name": "REQUESTS", "namespace_id": "742601", "simple": {"limit": 60, "period": 60}}
   ]

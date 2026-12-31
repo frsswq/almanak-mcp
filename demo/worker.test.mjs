@@ -5,14 +5,24 @@ import indicators from "./indicators.json" with { type: "json" };
 import map from "./map.json" with { type: "json" };
 import {
   answer,
+  commonYears,
+  compare,
+  dossier,
   explore,
   foods,
   provinces,
+  publicTables,
   questions,
   statistics,
   years,
   yearsFor,
 } from "./model.mjs";
+import {
+  exportComparison,
+  exportDossier,
+  exportQuestion,
+  exportSqlResult,
+} from "./export.mjs";
 
 const allowed = { REQUESTS: { limit: async () => ({ success: true }) } };
 const send = (path, init, env = allowed) =>
@@ -86,6 +96,8 @@ test("MCP and the browser give the same Jakarta result", async () => {
 
 test("Every question gives consistent ranks, trends and official sources", () => {
   assert.deepEqual(Object.keys(map.provinces).sort(), Object.keys(provinces).sort());
+  const allowedHosts =
+    /^https:\/\/(www\.bi\.go\.id|satudata\.kemnaker\.go\.id|data\.bkpm\.go\.id|opsroom\.sipongidata\.my\.id|opendata\.tapera\.go\.id|djpk\.kemenkeu\.go\.id)\//;
   for (const question of questions)
     for (const year of yearsFor(question)) {
       const { ranking } = answer({ question, province: "3100", year });
@@ -100,12 +112,10 @@ test("Every question gives consistent ranks, trends and official sources", () =>
         assert.equal(selected.rank, 1 + ranking.filter((p) => p.value > selected.value).length);
         if (question === "food")
           assert.equal(selected.value, explore({ food: "rice", year, province }).selected.kg);
+        assert.ok(selected.sources.length >= 1);
         for (const src of selected.sources) {
           assert.match(src.sha256, /^[a-f0-9]{64}$/);
-          assert.match(
-            src.url,
-            /^https:\/\/(www\.bi\.go\.id|satudata\.kemnaker\.go\.id|data\.bkpm\.go\.id|opsroom\.sipongidata\.my\.id)\//,
-          );
+          assert.match(src.url, allowedHosts);
         }
       }
     }
@@ -117,9 +127,11 @@ test("National totals match the source tables", () => {
   assert.deepEqual([2023, 2024, 2025].map((y) => total("layoffs", y)), [64855, 77965, 105638]);
   assert.equal((total("investment", 2025) / 1e9).toFixed(2), "56.30");
   assert.equal(Math.round(total("fires", 2019)), 1649258);
+  assert.equal(total("housing", 2025), 278868);
+  assert.equal(total("transfers", 2025), 786949090000000);
 });
 
-test("MCP answers the other questions and reports missing figures", async () => {
+test("MCP answers all five statistics and reports missing figures", async () => {
   const call = async (name, args) =>
     (await rpc("tools/call", { name, arguments: args })).result;
   const one = await call("province_statistic", {
@@ -129,6 +141,23 @@ test("MCP answers the other questions and reports missing figures", async () => 
   });
   assert.equal(one.structuredContent.selected.rank, 2);
   assert.equal(one.structuredContent.trend.length, yearsFor("investment").length);
+
+  const housing = await call("province_statistic", {
+    statistic: "housing",
+    province: "Jakarta",
+    year: 2025,
+  });
+  assert.equal(housing.structuredContent.selected.value, null);
+  assert.ok(housing.structuredContent.selected.note);
+
+  const transfers = await call("province_statistic", {
+    statistic: "transfers",
+    province: "9400",
+    year: 2025,
+  });
+  assert.equal(transfers.structuredContent.selected.sources.length, 4);
+  assert.equal(transfers.structuredContent.selected.value, 39846590000000);
+
   const missing = await call("province_statistic", {
     statistic: "layoffs",
     province: "Papua",
@@ -144,6 +173,78 @@ test("MCP answers the other questions and reports missing figures", async () => 
   }
   assert.equal((await call("rank_by_statistic", { statistic: "layoffs", year: 2020 })).isError, true);
   assert.equal((await call("rank_by_statistic", { statistic: "food", year: 2024 })).isError, true);
+});
+
+test("Cross-domain compare, dossier, SQL tables, and exports match model.mjs", () => {
+  assert.deepEqual(commonYears("investment", "layoffs"), [2023, 2024, 2025]);
+  assert.deepEqual(commonYears("food", "transfers"), [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025]);
+
+  const cmp = compare({ x: "investment", y: "layoffs", year: 2025 });
+  assert.equal(cmp.points.length, 34);
+  assert.equal(cmp.complete, 34);
+  const sulTeng = cmp.points.find((p) => p.code === "7200");
+  assert.equal(
+    sulTeng.x.value,
+    answer({ question: "investment", province: "7200", year: 2025 }).selected.value,
+  );
+
+  const dos = dossier({ province: "3100", year: 2025, food: "rice" });
+  assert.equal(dos.items.length, questions.length);
+  for (const item of dos.items) {
+    const direct = answer({ question: item.question, province: "3100", year: item.year, food: "rice" });
+    assert.equal(item.selected.value, direct.selected.value);
+    assert.equal(item.selected.rank, direct.selected.rank);
+  }
+
+  const tables = publicTables();
+  assert.equal(tables.provinces.length, 34);
+  assert.equal(tables.food_purchasing_power.length, 34 * 8 * 5);
+  assert.ok(tables.sources.every((s) => /^[a-f0-9]{64}$/.test(s.source_sha256)));
+
+  const qExp = exportQuestion({ question: "transfers", province: "9400", year: 2025 });
+  const qJson = JSON.parse(qExp.json);
+  assert.equal(qJson.records.length, 34);
+  assert.equal(qJson.selected.value, 39846590000000);
+  assert.match(qExp.csv, /source_sha256/);
+
+  const cExp = exportComparison({ x: "investment", y: "housing", year: 2025 });
+  assert.equal(JSON.parse(cExp.json).records.length, 34);
+  assert.match(cExp.csv, /x_source_sha256/);
+
+  const dExp = exportDossier({ province: "3100", compareProvince: "7200", year: 2025, food: "rice" });
+  assert.equal(JSON.parse(dExp.json).records.length, questions.length * 2);
+
+  const sExp = exportSqlResult({ sql: "SELECT 1 AS a", columns: ["a"], rows: [[1]] });
+  assert.equal(sExp.csv, "a\n1\n");
+});
+
+test("Worker rewrites OpenGraph tags per URL and renders dynamic SVG cards", async () => {
+  const sampleHtml = `<!doctype html><html><head><title>Base</title><meta name="description" content="Base desc" /><meta property="og:title" content="Base" /><meta property="og:description" content="Base desc" /><meta property="og:url" content="https://almanak.farissaifuddin.com/" /></head><body></body></html>`;
+  const envWithAssets = {
+    ...allowed,
+    ASSETS: { fetch: async () => new Response(sampleHtml, { headers: { "Content-Type": "text/html" } }) },
+  };
+  const page = await send("/?question=investment&province=7200&year=2025", {}, envWithAssets);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /Sulawesi Tengah: \$7\.4B \(2025\) - Almanak/);
+  assert.match(html, /Rank #2 of 34 provinces in 2025/);
+
+  const cmpPage = await send("/?view=compare&x=investment&y=transfers&year=2025", {}, envWithAssets);
+  const cmpHtml = await cmpPage.text();
+  assert.match(cmpHtml, /Foreign investment vs\. Fiscal transfers \(2025\) - Almanak/);
+
+  const card = await send("/card.svg?question=food&province=3100&food=rice&year=2025");
+  assert.equal(card.status, 200);
+  assert.match(card.headers.get("content-type"), /^image\/svg\+xml/);
+  const svg = await card.text();
+  assert.match(svg, /DKI Jakarta/);
+  assert.match(svg, /337\.2 kg/);
+  assert.match(svg, /sha256:/);
+
+  const cmpCard = await send("/card.svg?view=compare&x=investment&y=layoffs&province=7200&year=2025");
+  assert.equal(cmpCard.status, 200);
+  assert.match(await cmpCard.text(), /Sulawesi Tengah/);
 });
 
 test("Reject unsupported tools, bad inputs, invalid origins, large requests and excess traffic", async () => {

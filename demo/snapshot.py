@@ -76,6 +76,7 @@ INDICATORS = {
         range(2014, 2026),
         "data.bkpm.go.id",
         0,
+        False,
     ),
     "fires": (
         "domains/sipongi_fires/burned_area_province",
@@ -84,6 +85,7 @@ INDICATORS = {
         range(2014, 2026),
         "opsroom.sipongidata.my.id",
         2,
+        False,
     ),
     "layoffs": (
         "domains/kemnaker_labor/phk_layoffs",
@@ -92,6 +94,25 @@ INDICATORS = {
         range(2023, 2026),
         "satudata.kemnaker.go.id",
         0,
+        False,
+    ),
+    "housing": (
+        "domains/bp_tapera/flpp_by_geography",
+        """SELECT region_id, year, units AS value, source_sha256, false AS partial
+           FROM facts""",
+        range(2014, 2026),
+        "opendata.tapera.go.id",
+        0,
+        False,
+    ),
+    "transfers": (
+        "domains/kemenkeu_djpk/tkdd_province",
+        """SELECT region_id, year, realization_idr AS value, source_sha256, false AS partial
+           FROM facts WHERE line_order = 0""",
+        range(2018, 2026),
+        "djpk.kemenkeu.go.id",
+        0,
+        True,
     ),
 }
 
@@ -102,7 +123,7 @@ def build_indicators(root: Path, regions: dict) -> dict:
     con.read_parquet(str(root / "dimensions/dim_region_bps.parquet")).create_view("regions")
     con.read_parquet(str(root / "manifests/source_manifest.parquet")).create_view("sources")
     result = {}
-    for name, (table, facts, years, host, digits) in INDICATORS.items():
+    for name, (table, facts, years, host, digits, per_province) in INDICATORS.items():
         con.read_parquet(str(root / f"{table}.parquet")).create_view("facts", replace=True)
         rows = con.execute(
             f"""
@@ -110,8 +131,7 @@ def build_indicators(root: Path, regions: dict) -> dict:
                         WHEN f.region_id = '9200' THEN '9100' ELSE '9400' END AS code,
                    f.year, sum(f.value), bool_or(f.partial), count(*) FILTER (
                      WHERE f.value IS NULL OR f.value < 0 OR r.region_id IS NULL),
-                   count(DISTINCT f.source_sha256), any_value(f.source_sha256),
-                   any_value(m.source_origin)
+                   list(DISTINCT [f.source_sha256, m.source_origin] ORDER BY f.source_sha256)
             FROM ({facts}) f LEFT JOIN regions r USING (region_id)
             LEFT JOIN sources m USING (source_sha256)
             WHERE f.year IN (SELECT unnest(?)) GROUP BY 1, 2 ORDER BY 1, 2
@@ -120,12 +140,20 @@ def build_indicators(root: Path, regions: dict) -> dict:
         ).fetchall()
         sources, partial = {}, []
         series = {code: {year: None for year in years} for code in sorted(regions)}
-        for code, year, value, is_partial, invalid, files, sha, url in rows:
-            u = urlsplit(url or "")
-            if invalid or files != 1 or u.scheme != "https" or u.netloc != host:
+        for code, year, value, is_partial, invalid, row_sources in rows:
+            if invalid or not row_sources:
                 raise ValueError(f"Check {name} for {code}/{year}")
-            if sources.setdefault(year, [sha, url]) != [sha, url]:
-                raise ValueError(f"Inconsistent {name} source in {year}")
+            for sha, url in row_sources:
+                u = urlsplit(url or "")
+                if not sha or u.scheme != "https" or u.netloc != host:
+                    raise ValueError(f"Check {name} source for {code}/{year}")
+            if per_province:
+                sources.setdefault(year, {})[code] = row_sources
+            else:
+                if len(row_sources) != 1:
+                    raise ValueError(f"Check {name} for {code}/{year}")
+                if sources.setdefault(year, row_sources[0]) != row_sources[0]:
+                    raise ValueError(f"Inconsistent {name} source in {year}")
             series[code][year] = round(float(value), digits) if digits else round(value)
             if is_partial:
                 partial.append([code, year])

@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.2",
+    "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
     "@tailwindcss/vite": "^4",
     "@ui-sdk/core": "^0.1.0-beta.26",
     "@ui-sdk/react": "^0.1.0-beta.26",

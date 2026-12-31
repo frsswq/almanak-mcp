@@ -1,7 +1,10 @@
 # How the Almanak demo works
 
 [Open the map](https://almanak.farissaifuddin.com/) and select a question, a province, and a year.
-The map covers 34 provinces.
+The map covers 34 provinces across six official datasets.
+Use the **Compare** tab to plot any two datasets and inspect a province across all six domains.
+Use the **SQL** tab to run read-only SQLite queries over the public tables in your browser.
+Use the **MCP** tab to call the live `/mcp` server and verify SHA-256 source receipts.
 
 | Question | Statistic | Years | Source |
 | --- | --- | --- | --- |
@@ -9,6 +12,8 @@ The map covers 34 provinces.
 | Which provinces attract foreign investment? | Realized foreign direct investment in US dollars | 2014-2025 | [Ministry of Investment](https://data.bkpm.go.id/) |
 | Where do forest and land fires burn the most? | Indicative burned area in hectares | 2014-2025 | Ministry of Forestry, SiPongi |
 | Where do the most workers lose their jobs? | Layoffs that the ministry recorded | 2023-2025 | [Ministry of Manpower](https://satudata.kemnaker.go.id/) |
+| Where are subsidized FLPP homes built? | Subsidized FLPP mortgage units disbursed | 2014-2025 | [BP Tapera](https://opendata.tapera.go.id/) |
+| How much central funding reaches each province? | Realized central-to-regional fiscal transfers (TKDD) in rupiah | 2018-2025 | [Ministry of Finance, DJPK](https://djpk.kemenkeu.go.id/) |
 
 ## Know the limits
 
@@ -60,7 +65,7 @@ No account or API token is required.
 | `province_statistic` | `statistic`, `province`, `year` | Selected value, rank, source, and annual values |
 | `rank_by_statistic` | `statistic`, `year` | All provinces with a figure, in order, and the source |
 
-`statistic` is `investment`, `fires`, or `layoffs`.
+`statistic` is `investment`, `fires`, `layoffs`, `housing`, or `transfers`.
 For example, call `province_statistic` with `{"statistic":"investment","province":"Sulawesi Tengah","year":2025}`.
 Use a province name or the four-digit code from `list_provinces`.
 The MCP endpoint and the JSON API share a limit of 60 requests per minute per IP address.
@@ -70,14 +75,15 @@ If the server returns HTTP 429, wait a minute before trying again.
 
 [The snapshot builder](../demo/snapshot.py) writes two public files.
 [One file](../demo/snapshot.json) has the wages and prices.
-[The other file](../demo/indicators.json) has the annual province totals for the other questions.
-Both files include source links and hashes.
-[The calculation](../demo/model.mjs) runs on these files.
-[The Cloudflare Worker](../demo/worker.mjs) serves both the website API and the MCP tools.
-It has no connection to the private data store and accepts no SQL.
+[The other file](../demo/indicators.json) has the annual province totals for the other five domains.
+Both files include source links and SHA-256 hashes.
+[The calculation](../demo/model.mjs) runs on these files, while [demo/export.mjs](../demo/export.mjs) builds verifiable CSV and JSON downloads and [demo/meta.mjs](../demo/meta.mjs) generates per-URL OpenGraph tags and `/card.svg` summaries.
+[The Cloudflare Worker](../demo/worker.mjs) serves the website HTML metadata, `/card.svg`, the JSON API, and the MCP tools.
+It has no connection to the private data store and accepts no SQL on the server.
 
 The [Vite app](../demo/web/src/app.tsx) uses React and the shadcn Nova template with UI SDK.
 The browser loads the public files once and runs the same calculation as the Worker when you change a filter.
+Opening the **SQL** tab lazy-loads in-browser SQLite (`@sqlite.org/sqlite-wasm`) in read-only mode (`PRAGMA query_only = ON`) over those same public tables.
 Ultracite checks the app with Oxlint, Oxfmt, and the shadcn rules.
 
 [The map builder](../demo/map.py) simplifies the 2017 province outlines from [geoBoundaries](https://www.geoboundaries.org/).

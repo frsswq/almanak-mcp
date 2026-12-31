@@ -9,6 +9,7 @@ import {
   yearsFor,
   InputError,
 } from "./model.mjs";
+import { describePage, renderCardSvg, rewriteHtml } from "./meta.mjs";
 
 const protocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const selection = {
@@ -62,7 +63,7 @@ const tools = [
   ),
   tool(
     "province_statistic",
-    "Get foreign investment, burned area or layoffs for one province, with its rank and yearly trend. Cite the source. A null value means that the source has no figure.",
+    "Get foreign investment, burned area, layoffs, subsidized housing or fiscal transfers for one province, with its rank and yearly trend. Cite the source. A null value means that the source has no figure.",
     {
       statistic,
       province: { type: "string", description: "Province name or four-digit BPS code" },
@@ -71,7 +72,7 @@ const tools = [
   ),
   tool(
     "rank_by_statistic",
-    "Rank all provinces by foreign investment, burned area or layoffs in one year. Cite the source.",
+    "Rank all provinces by foreign investment, burned area, layoffs, subsidized housing or fiscal transfers in one year. Cite the source.",
     { statistic, year: anyYear },
   ),
 ];
@@ -113,7 +114,7 @@ function run(spec, args) {
 
 function describe(name, { statistic: id, province = "3100", year }) {
   if (!Object.hasOwn(statistics, id))
-    throw new InputError("Use investment, fires or layoffs.");
+    throw new InputError("Use investment, fires, layoffs, housing or transfers.");
   const { title, unit, method } = statistics[id];
   const { selected, trend, ranking } = answer({ question: id, province, year });
   const about = { title, unit, method, coverage: ranking.length };
@@ -125,16 +126,19 @@ function describe(name, { statistic: id, province = "3100", year }) {
       trend: trend.map(({ year, value, note }) => ({ year, value, note })),
     };
   }
+  const perProvinceSources =
+    ranking.length > 1 && ranking.some((r) => r.sources[0]?.sha256 !== ranking[0].sources[0]?.sha256);
   return {
     ...about,
     year,
-    source: ranking[0].sources[0],
-    results: ranking.map(({ rank, code, province, value, note }) => ({
+    source: ranking[0]?.sources[0] ?? null,
+    results: ranking.map(({ rank, code, province, value, note, sources }) => ({
       rank,
       code,
       province,
       value,
       note,
+      ...(perProvinceSources && { sources }),
     })),
   };
 }
@@ -196,9 +200,9 @@ async function rpc(request) {
           ? params.protocolVersion
           : protocolVersions[0],
         capabilities: { tools: {} },
-        serverInfo: { name: "almanak-explorer", version: "1.1.0" },
+        serverInfo: { name: "almanak-explorer", version: "1.2.0" },
         instructions:
-          "This sample covers 34 Indonesian provinces: minimum wages and food prices in 2018-2025, foreign investment and burned area in 2014-2025, and layoffs in 2023-2025. Distinguish purchasing power from actual spending. Cite the official sources.",
+          "This sample covers 34 Indonesian provinces: minimum wages, food prices, and central fiscal transfers in 2018-2025; foreign investment, burned area, and subsidized housing in 2014-2025; and layoffs in 2023-2025. Distinguish purchasing power from actual spending. Cite the official sources.",
       });
     case "ping":
       return ok({});
@@ -226,6 +230,30 @@ async function rpc(request) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/card.svg") {
+      if (request.method !== "GET" && request.method !== "HEAD") return rejectMethod("GET, HEAD");
+      const svg = renderCardSvg(url);
+      return new Response(request.method === "HEAD" ? null : svg, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/svg+xml; charset=utf-8",
+          "Cache-Control": "public, max-age=300",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+    if (url.pathname === "/" && env?.ASSETS) {
+      if (request.method !== "GET" && request.method !== "HEAD") return rejectMethod("GET, HEAD");
+      const asset = await env.ASSETS.fetch(new Request(new URL("/index.html", url), request));
+      const html = rewriteHtml(await asset.text(), describePage(url));
+      const headers = new Headers(asset.headers);
+      headers.set("Content-Type", "text/html; charset=utf-8");
+      headers.set("Cache-Control", "public, max-age=300");
+      return new Response(request.method === "HEAD" ? null : html, {
+        status: asset.status,
+        headers,
+      });
+    }
     if (!["/mcp", "/api/explore"].includes(url.pathname))
       return new Response("Not found", { status: 404 });
     const origin = request.headers.get("origin");
