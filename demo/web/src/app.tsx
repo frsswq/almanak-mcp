@@ -135,7 +135,7 @@ const Header = ({
   <header className="flex items-center justify-between py-3">
     <a
       href="/"
-      className="font-heading flex items-center gap-2 text-lg font-semibold tracking-tight"
+      className="font-heading flex items-center gap-2 text-lg font-bold tracking-tight"
     >
       <img src="/mark.svg" alt="" width="24" height="24" />
       Almanak
@@ -284,9 +284,9 @@ const Answer = ({ data, filters }: { data: Result; filters: Filters }) => {
   const view = views[filters.question];
   return (
     <div className="answer" aria-live="polite" aria-atomic="true">
-      <h2 className="text-lg">{selected.province}</h2>
+      <h2 className="text-lg font-bold">{selected.province}</h2>
       {selected.value === null ? (
-        <p className="figure">No data</p>
+        <p className="figure no-figure">No data</p>
       ) : (
         <p className="figure">{view.format(selected.value)}</p>
       )}

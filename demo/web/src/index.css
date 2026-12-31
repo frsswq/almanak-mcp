@@ -99,7 +99,6 @@
   min-height: 100dvh;
   margin-inline: auto;
   padding-inline: 1rem;
-  font-variant-numeric: tabular-nums;
 }
 .tabs {
   display: flex;
@@ -130,9 +129,9 @@ main {
 }
 h1 {
   font-size: 1.5rem;
-  font-weight: 500;
+  font-weight: 700;
   line-height: 1.2;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.015em;
   text-wrap: balance;
 }
 .controls {
@@ -229,9 +228,12 @@ h1 {
   font-family: var(--font-heading);
   margin-block: 0.125rem;
   font-size: 3rem;
-  font-weight: 500;
+  font-weight: 700;
   line-height: 1.1;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.03em;
+}
+.no-figure {
+  font-weight: 500;
 }
 .bottom {
   display: grid;
