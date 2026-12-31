@@ -3,7 +3,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "almanak-sdk"
+name = "almanak-mcp"
 version = "0.1.0"
 description = "Local MCP server and Python SDK for Parquet catalogs with DuckDB and Polars."
 readme = "README.md"

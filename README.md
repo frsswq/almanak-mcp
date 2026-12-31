@@ -12,8 +12,8 @@ You need [uv](https://docs.astral.sh/uv/) and an MCP client.
 The demo uses [fictional orders](examples/orders.csv) and needs no data account.
 
 ```sh
-git clone https://github.com/frsswq/almanak-sdk.git
-cd almanak-sdk
+git clone https://github.com/frsswq/almanak-mcp.git
+cd almanak-mcp
 uv run almanak --demo mcp-config codex --apply
 ```
 
