@@ -547,7 +547,7 @@ dd {
   }
   .zoom {
     position: absolute;
-    top: 2rem;
+    top: 0;
     right: 0;
     flex-direction: column;
   }
@@ -558,7 +558,7 @@ dd {
     min-height: 0;
     pointer-events: none;
   }
-  .map[data-zoomed="true"] ~ .legend {
+  .legend {
     top: auto;
     bottom: 0;
     height: 2rem;
@@ -566,7 +566,7 @@ dd {
   .figure {
     font-size: clamp(2.75rem, 8vh, 4rem);
   }
-  /* The zoomed map fills its frame, so the answer and the legend move below it. */
+  /* The zoomed map fills its frame, so the answer moves to the legend row below it. */
   .map[data-zoomed="true"] ~ .answer {
     position: static;
     display: flex;
