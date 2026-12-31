@@ -218,6 +218,8 @@ storage:
 Replace `owner/dataset` with your Hugging Face dataset ID.
 Use paths relative to the dataset root and call `open_vault(mode="hf")`.
 For restricted datasets, set `HF_TOKEN` in your environment or sign in with the Hugging Face CLI.
+The SDK opens each remote table when you first use it, so `SHOW TABLES` lists only the tables that you have used.
+Use `vault.tables()` to list all tables.
 Remote scans load the table into memory before they return a Polars LazyFrame.
 
 ### Search document pages

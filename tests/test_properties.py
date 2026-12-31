@@ -24,6 +24,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from almanak import load_catalog, open_vault
 from almanak.catalog import Catalog, StorageConfig, TableSpec
 from almanak.cli import main
+from almanak.client import Vault
 from almanak.mcp_server import MAX_CHARS, _rows, _select, _session, create_server
 from almanak.setup_data import active_data, active_file
 
@@ -253,7 +254,7 @@ class PropertyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_catalog(p)
 
-        # Directory at a table's rel_path must be skipped cleanly by Vault._register_views.
+        # Directory at a table's rel_path must be skipped cleanly by Vault.
         dir_root = self.root / "dir_case"
         (dir_root / "fake.parquet").mkdir(parents=True)
         pl.DataFrame({"id": [1]}).write_parquet(dir_root / "real.parquet")
@@ -367,6 +368,64 @@ class PropertyTests(unittest.TestCase):
                 self.assertEqual(sorted(hits["source_sha256"]), [row[0] for row in expected], term)
                 keys = hits.select(-pl.col("match_score"), "filename", "source_sha256").rows()
                 self.assertEqual(keys, sorted(keys))
+
+    def test_remote_tables_open_only_when_a_query_names_them(self):
+        rng = random.Random(707)
+        names = ["dim", "dim_region", "Region", "a.b", 'q"t', "d__dim"]
+        tables = {}
+        for i, name in enumerate(names):
+            pl.DataFrame({"id": [i]}).write_parquet(self.root / f"{i}.parquet")
+            tables[name] = TableSpec(name, name, f"{i}.parquet", "manifest", None, (), (), "")
+        catalog = Catalog("x", "", StorageConfig("owner/data"), tables, self.root)
+
+        def local(_self, name, **_):
+            return str(self.root / tables[name].rel_path)
+
+        def opened(vault):
+            rows = vault.con.execute("SELECT table_name FROM information_schema.tables")
+            return {row[0] for row in rows.fetchall()}
+
+        with (
+            patch("huggingface_hub.get_token", return_value=None),
+            patch.object(Catalog, "resolve_uri", local),
+        ):
+            for _ in range(60):
+                with Vault(catalog, mode="hf") as vault:
+                    used = set()
+                    self.assertEqual(opened(vault), used)
+                    for name in rng.choices(names, k=4):
+                        used.add(name)
+                        expected = [{"id": names.index(name)}]
+                        if rng.random() < 0.3:
+                            self.assertEqual(vault.load(name).to_dicts(), expected)
+                        else:
+                            quoted = rng.choice([name, name.upper()]).replace('"', '""')
+                            result = vault.sql(f'SELECT id FROM "{quoted}" WHERE id >= ?', [0])
+                            self.assertEqual(result.to_dicts(), expected)
+                        self.assertEqual(opened(vault), used)
+            with Vault(catalog, mode="hf") as vault:
+                vault.con.execute("BEGIN")
+                vault.load("dim")
+                vault.con.execute("ROLLBACK")
+                self.assertEqual(vault.load("dim").to_dicts(), [{"id": 0}])
+
+    def test_remote_access_errors_tell_the_user_to_sign_in(self):
+        spec = TableSpec("t", "t", "t.parquet", "manifest", None, (), (), "")
+        catalog = Catalog("x", "", StorageConfig("owner/data"), {"t": spec}, self.root)
+        with (
+            patch("huggingface_hub.get_token", return_value=None),
+            Vault(catalog, mode="hf") as vault,
+        ):
+            for status in (401, 403, 404, 429, 500):
+                error = duckdb.HTTPException("raw")
+                error.status_code = status
+                with patch.object(Vault, "_create_view", side_effect=error):
+                    if status in (401, 403):
+                        with self.assertRaisesRegex(PermissionError, "hf auth login.*owner/data"):
+                            vault.load("t")
+                    else:
+                        with self.assertRaises(duckdb.HTTPException):
+                            vault.load("t")
 
     def test_catalog_tables_never_replace_each_other(self):
         rng = random.Random(606)

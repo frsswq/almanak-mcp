@@ -60,22 +60,46 @@ class Vault:
                     "CREATE OR REPLACE SECRET almanak_hf "
                     f"(TYPE huggingface, TOKEN {_sql_quote(token)});"
                 )
-        self._register_views()
+        self._remote: dict[str, str] = {}
+        for spec in catalog.list_tables():
+            uri = catalog.resolve_uri(spec.qualified_name, mode=mode, curated_dir=self.curated_dir)
+            if mode == "hf":
+                self._remote[spec.view_name] = uri
+            elif Path(uri).is_file():
+                self._create_view(spec.view_name, glob.escape(uri))
 
-    def _register_views(self) -> None:
-        for spec in self.catalog.list_tables():
-            uri = self.catalog.resolve_uri(
-                spec.qualified_name,
-                mode=self.mode,
-                curated_dir=self.curated_dir,
-            )
-            if self.mode == "local":
-                if not Path(uri).is_file():
-                    continue
-                uri = glob.escape(uri)
-            self.con.execute(
-                f"CREATE OR REPLACE VIEW {_identifier(spec.view_name)} AS SELECT * FROM read_parquet({_sql_quote(uri)});"
-            )
+    def _create_view(self, view: str, uri: str) -> None:
+        self.con.execute(
+            f"CREATE VIEW {_identifier(view)} AS SELECT * FROM read_parquet({_sql_quote(uri)});"
+        )
+
+    def _open_remote(self, query: str) -> None:
+        """Create the missing views that a query names. Each new view reads a remote file."""
+        text = query.replace('""', '"').lower()
+        named = [
+            view
+            for view in self._remote
+            if re.search(rf"(?<!\w){re.escape(view.lower())}(?!\w)", text)
+        ]
+        if not named:
+            return
+        # Ask DuckDB each time, because a rollback can remove a view.
+        rows = self.con.execute("SELECT LOWER(table_name) FROM information_schema.tables")
+        existing = {row[0] for row in rows.fetchall()}
+        for view in named:
+            if view.lower() in existing:
+                continue
+            try:
+                self._create_view(view, self._remote[view])
+            except duckdb.HTTPException as exc:
+                if exc.status_code not in (401, 403):
+                    raise
+                repo = self.catalog.storage.hf_curated_repo
+                raise PermissionError(
+                    f"Hugging Face refused access to {repo}. Run 'hf auth login' or set a valid "
+                    "HF_TOKEN. If the dataset is restricted, request access at "
+                    f"https://huggingface.co/datasets/{repo}."
+                ) from exc
 
     def tables(self) -> list[TableSpec]:
         return self.catalog.list_tables()
@@ -87,7 +111,7 @@ class Vault:
                 spec.qualified_name, curated_dir=self.curated_dir
             )
             return pl.read_parquet(path, glob=False)
-        return _relation_to_polars(self.con.sql(f"SELECT * FROM {_identifier(spec.view_name)}"))
+        return self.sql(f"SELECT * FROM {_identifier(spec.view_name)}")
 
     def scan(self, table_name: str) -> pl.LazyFrame:
         if self.mode != "local":
@@ -96,6 +120,7 @@ class Vault:
         return pl.scan_parquet(path, glob=False)
 
     def sql(self, query: str, params: list[Any] | None = None) -> pl.DataFrame:
+        self._open_remote(query)
         rel = self.con.sql(query) if params is None else self.con.sql(query, params=params)
         return _relation_to_polars(rel)
 
@@ -172,7 +197,7 @@ class Vault:
             LIMIT ?
         """
         all_params = [*meta_params, *score_params, terms[0], limit]
-        return _relation_to_polars(self.con.sql(sql, params=all_params))
+        return self.sql(sql, all_params)
 
     def close(self) -> None:
         self.con.close()
