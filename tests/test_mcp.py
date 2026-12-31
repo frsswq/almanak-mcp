@@ -1,0 +1,196 @@
+"""Check the public CLI and MCP tools without changing a user's MCP settings."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import shlex
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+import polars as pl
+from mcp import Client
+
+from almanak import open_vault
+from almanak.cli import main
+from almanak.mcp_server import create_server
+
+
+class ConfigTests(unittest.TestCase):
+    def test_demo_registration(self):
+        commands = {
+            "pi": "pi mcp add almanak-demo --",
+            "codex": "codex mcp add almanak-demo --",
+            "claude": "claude mcp add --scope user almanak-demo --",
+            "antigravity": "agy mcp add almanak-demo --",
+            "grok": "grok mcp add almanak-demo --",
+            "gemini": "gemini mcp add --scope user almanak-demo",
+            "opencode": "opencode mcp add almanak-demo --global --",
+        }
+        for client, prefix in commands.items():
+            with self.subTest(client=client), patch("subprocess.run") as run:
+                args = ["--demo", "mcp-config", client]
+                with redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(main(args), 0)
+                run.assert_not_called()
+                cmd = [*prefix.split(), sys.executable]
+                if client == "gemini":
+                    cmd.append("--")
+                cmd.extend(["-P", "-m", "almanak.cli", "--demo", "mcp"])
+                self.assertEqual(shlex.split(out.getvalue()), cmd)
+                run.return_value.returncode = 4
+                self.assertEqual(main([*args, "--apply"]), 4)
+                run.assert_called_once_with(cmd, check=False)
+
+    def test_json_settings_keep_paths(self):
+        for client, key in [
+            ("cursor", "mcpServers"),
+            ("json", "mcpServers"),
+            ("vscode", "servers"),
+        ]:
+            with self.subTest(client=client), redirect_stdout(io.StringIO()) as out:
+                main(["--curated-dir", "my data", "mcp-config", client])
+                entry = json.loads(out.getvalue())[key]["almanak"]
+                self.assertEqual(entry["command"], sys.executable)
+                self.assertEqual(
+                    entry["args"][-5:],
+                    [
+                        "--catalog",
+                        str(Path("catalog.yaml").resolve()),
+                        "--curated-dir",
+                        str(Path("my data").resolve()),
+                        "mcp",
+                    ],
+                )
+
+    def test_demo_query(self):
+        async def check(server, mode):
+            async with Client(server, mode=mode) as client:
+                tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+                self.assertEqual(
+                    set(tools),
+                    {
+                        "find_tables",
+                        "describe_table",
+                        "query",
+                        "export_query",
+                        "search_docs",
+                        "get_source",
+                    },
+                )
+                self.assertEqual(
+                    {
+                        k
+                        for k, t in tools.items()
+                        if not (t.annotations and t.annotations.read_only_hint)
+                    },
+                    {"export_query"},
+                )
+                result = await client.call_tool("find_tables", {"query": "orders"})
+                self.assertEqual(result.structured_content["tables"][0]["table"], "shop__orders")
+                schema = await client.call_tool("describe_table", {"table": "shop.orders"})
+                self.assertIn("quantity", schema.structured_content["columns"])
+                sql = "SELECT item, sum(quantity) FROM shop__orders GROUP BY item ORDER BY item; -- units"
+                result = await client.call_tool("query", {"sql": sql})
+                self.assertFalse(result.is_error, result.content)
+                self.assertEqual(
+                    result.structured_content["rows"], [["notebook", 2], ["pencil", 7]]
+                )
+                content = result.content[0]
+                assert content.type == "text"
+                self.assertEqual(json.loads(content.text), result.structured_content)
+
+        def run(server, transport):
+            self.assertEqual(transport, "stdio")
+            asyncio.run(check(server, "auto"))
+            asyncio.run(check(server, "legacy"))
+
+        with patch("almanak.mcp_server.MCPServer.run", run):
+            self.assertEqual(main(["--demo", "mcp"]), 0)
+
+
+class CatalogTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        catalog = self.root / "catalog.yaml"
+        catalog.write_text("""vault_name: test
+domains:
+  documents:
+    tables:
+      pages:
+        path: pages.parquet
+      missing:
+        path: missing.parquet
+manifests:
+  source_manifest:
+    path: manifest.parquet
+""")
+        self.sha = "a" * 64
+        pl.DataFrame(
+            {
+                "ticker": ["ABC"],
+                "entity_id": ["1"],
+                "year": [2025],
+                "doc_type": ["AR"],
+                "filename": ["a.pdf"],
+                "page_num": [4],
+                "page_text": ["Inventory levels"],
+                "source_sha256": [self.sha],
+            }
+        ).write_parquet(self.root / "pages.parquet")
+        pl.DataFrame({"source_sha256": [self.sha], "source_name": ["a.pdf"]}).write_parquet(
+            self.root / "manifest.parquet"
+        )
+        self.vault = open_vault(catalog_path=catalog, curated_dir=self.root)
+        self.addCleanup(self.vault.close)
+        self.server = create_server(self.vault, self.root / "exports")
+
+    async def test_pages_and_sources(self):
+        async with Client(self.server) as client:
+            pages = await client.call_tool("search_docs", {"query": "inventory"})
+            self.assertFalse(pages.is_error, pages.content)
+            page = pages.structured_content["pages"][0]
+            self.assertEqual(page["page_num"], 4)
+            source = await client.call_tool("get_source", {"source_sha256": page["source_sha256"]})
+            self.assertEqual(source.structured_content["rows"], [[self.sha, "a.pdf"]])
+            missing = await client.call_tool("describe_table", {"table": "documents.missing"})
+            self.assertTrue(missing.is_error)
+
+    async def test_read_limits_and_exports(self):
+        secret = self.root / "unlisted.txt"
+        secret.write_text("unlisted")
+        async with Client(self.server) as client:
+            for sql in (
+                f"SELECT * FROM read_text('{secret}')",
+                "DROP VIEW documents__pages",
+                "SELECT 1; SELECT 2",
+                "SET enable_external_access = true",
+                f"COPY (SELECT 1) TO '{self.root}/new.csv'",
+            ):
+                for tool in ("query", "export_query"):
+                    with self.subTest(sql=sql, tool=tool):
+                        result = await client.call_tool(tool, {"sql": sql})
+                        self.assertTrue(result.is_error)
+            self.assertFalse((self.root / "new.csv").exists())
+            self.assertFalse((self.root / "exports").exists())
+            for sql in ("SELECT * FROM range(2000)", "SELECT repeat('é', 60000) AS t"):
+                result = await client.call_tool("query", {"sql": sql, "limit": 5000})
+                self.assertTrue(result.structured_content["truncated"])
+                self.assertLessEqual(len(json.dumps(result.structured_content)), 60_000)
+            for fmt, read in [("csv", pl.read_csv), ("parquet", pl.read_parquet)]:
+                result = await client.call_tool(
+                    "export_query",
+                    {
+                        "sql": "SELECT page_num FROM documents__pages",
+                        "file_format": fmt,
+                    },
+                )
+                self.assertFalse(result.is_error, result.content)
+                self.assertEqual(read(result.structured_content["file"]).item(), 4)

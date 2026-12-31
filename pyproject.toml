@@ -5,16 +5,23 @@ build-backend = "hatchling.build"
 [project]
 name = "almanak-sdk"
 version = "0.1.0"
-description = "Query Parquet catalogs with DuckDB and Polars."
+description = "Local MCP server and Python SDK for Parquet catalogs with DuckDB and Polars."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["duckdb>=1.2", "polars>=1.20", "pyyaml>=6"]
+dependencies = ["duckdb>=1.4", "mcp>=2.4", "polars>=1.20", "pyyaml>=6"]
+
+[project.scripts]
+almanak = "almanak.cli:main"
 
 [project.optional-dependencies]
 hf = ["huggingface-hub>=0.28"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/almanak"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"catalog.yaml" = "almanak/demo/catalog.yaml"
+"examples/orders.csv" = "almanak/demo/examples/orders.csv"
 
 [tool.ruff]
 line-length = 100

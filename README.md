@@ -1,30 +1,104 @@
 <img src="assets/almanak.svg" width="80" height="80" alt="" />
 
-# Almanak
+# Almanak MCP
 
-*Indonesia, in facts and figures.*
+Ask your AI assistant questions about local Parquet files.
+Almanak connects Pi, Codex, Claude Code, Antigravity, Grok Build, and other MCP clients to DuckDB.
+Your assistant can inspect tables, run read-only SQL, search document pages, trace sources, and export results.
+
+## Try it with three orders
+
+You need [uv](https://docs.astral.sh/uv/) and an MCP client.
+The demo uses [fictional orders](examples/orders.csv) and needs no data account.
+
+```sh
+git clone https://github.com/frsswq/almanak-sdk.git
+cd almanak-sdk
+uv run almanak --demo mcp-config codex --apply
+```
+
+Replace `codex` with `pi`, `claude`, `antigravity`, `grok`, `gemini`, or `opencode` for another client.
+Restart the client and ask it the following question.
+
+> Use almanak-demo to find the orders table.
+> How many units of each item did customers order?
+
+You should get **2 notebooks and 7 pencils**.
+The server creates the sample Parquet file in a temporary directory.
+The demo uses the name `almanak-demo` so it can run alongside your own `almanak` connection.
+
+## Connect your data
+
+Copy [catalog.yaml](catalog.yaml) and edit the table names, file paths, and descriptions.
+By default, each file path is relative to `data/curated/` beside the catalog.
+To use a different directory, specify both paths as shown below.
+
+```sh
+uv run almanak --catalog /path/to/catalog.yaml --curated-dir /path/to/parquet mcp-config claude --apply
+```
+
+The command registers the server for your user account with the client's own CLI.
+Omit `--apply` to print the command without changing settings.
+The client starts the server over stdio using absolute paths, so you can work from another project.
+Keep the Python environment and catalog in place.
+
+| Client | Argument for `mcp-config` |
+| --- | --- |
+| [Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md) | `pi` |
+| [Codex](https://developers.openai.com/codex/mcp/) | `codex` |
+| [Claude Code](https://code.claude.com/docs/en/mcp) | `claude` |
+| [Antigravity](https://antigravity.google/docs/mcp/) (requires `agy`) | `antigravity` |
+| [Grok Build CLI](https://docs.grok.com/build/features/mcp-servers) | `grok` |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | `gemini` |
+| [OpenCode](https://opencode.ai/docs/mcp-servers/) | `opencode` |
+
+### Clients with JSON settings
+
+Run one of these commands and merge the printed entry into your existing settings.
+For your own data, replace `--demo` with `--catalog /path/to/catalog.yaml`.
+
+| Client | Print settings | Destination |
+| --- | --- | --- |
+| [Cursor or Grok Build Agents Window](https://docs.grok.com/build/agents-window/mcp) | `uv run almanak --demo mcp-config cursor` | `~/.cursor/mcp.json` |
+| [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | `uv run almanak --demo mcp-config vscode` | Your profile's `mcp.json` |
+| Other local stdio clients | `uv run almanak --demo mcp-config` | Use the printed `command` and `args` |
+
+## MCP tools
+
+| Tool | What it does |
+| --- | --- |
+| `find_tables` | Search available tables by name, description, or column. |
+| `describe_table` | Show the SQL name, column types, and keys. |
+| `query` | Run one DuckDB `SELECT` and return up to 1,000 rows and 60,000 JSON characters. |
+| `export_query` | Save up to one million rows to a new CSV or Parquet file in `~/almanak-exports/`. |
+| `search_docs` | Find snippets and page numbers in a [document page table](#search-document-pages). |
+| `get_source` | Look up a `source_sha256` value in a `source_manifest` table. |
+
+The last two tools require the corresponding tables in your catalog.
+The orders demo contains only `shop__orders`.
+Check `truncated` before you use a result as a complete dataset.
+
+Use trusted catalogs and local Parquet files.
+Queries run on your computer, and your AI client can send tool results to its model provider.
+Only connect data that you can share with that provider.
+
+## About Almanak
 
 Almanak is a private data lakehouse for research on Indonesia.
-It brings official statistics, company filings, and other primary sources together so analysts can compare data across companies, industries, regions, and years.
-
-## How Almanak organizes the data
-
-The data lake keeps the original files separate from the Parquet tables prepared for analysis.
-Almanak checks each table against its catalog and uses common identifiers to connect records across sources.
+It brings official statistics, company filings, and other primary sources together.
+Common identifiers connect companies, industries, regions, and years across tables.
 For example, analysts can group companies by the province of their headquarters and compare those groups with regional statistics.
 
-Each fact in a table carries the SHA-256 hash of its source file.
+Each fact in the lakehouse carries the SHA-256 hash of its source file.
 A source manifest links that hash to the original file so analysts can trace a result back to the evidence.
+This public repository provides the MCP server, the Python SDK, and fictional sample data.
+Access to the private data requires separate permission.
 
 ## Python SDK
 
-This repository contains the SDK and a fictional sample dataset.
-The private data lake requires separate access.
+You can also use DuckDB and Polars directly with Python 3.11 or later.
 
-Use DuckDB SQL and Polars to query Parquet files from a YAML catalog.
-The SDK runs on Python 3.11 or later.
-
-## Run the example
+### Run the example
 
 From the repository root, run the following command with uv.
 
@@ -35,7 +109,7 @@ uv run python examples/query.py
 The example converts three fictional orders to a temporary Parquet file.
 It prints totals of 2 notebooks and 7 pencils.
 
-## Query your own files
+### Query your own files
 
 Install the package from this checkout with `pip install .`.
 Use [catalog.yaml](catalog.yaml) as a template.
@@ -59,7 +133,7 @@ Use two underscores in SQL.
 The SDK skips missing local files when it creates SQL views.
 Only use trusted catalogs and SQL.
 
-## Remote files
+### Remote files
 
 Install with `pip install '.[hf]'`.
 Add the following section at the top level of your catalog.
@@ -74,7 +148,7 @@ Use paths relative to the dataset root and call `open_vault(mode="hf")`.
 For restricted datasets, set `HF_TOKEN` in your environment or sign in with the Hugging Face CLI.
 Remote scans load the table into memory before they return a Polars LazyFrame.
 
-## Search document pages
+### Search document pages
 
 Call `vault.search_docs("inventory", table="documents.pages")` with a table that has one row per page.
 It must contain `ticker`, `entity_id`, `year`, `doc_type`, `filename`, `page_num`, `source_sha256`, and `page_text`.
