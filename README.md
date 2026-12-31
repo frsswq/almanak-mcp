@@ -2,7 +2,8 @@
 
 # Almanak MCP
 
-Ask your AI assistant questions about local Parquet files.
+Ask your AI assistant about Indonesian companies, wages, prices, and government spending.
+Almanak MCP runs on your computer and can also query your own Parquet files.
 Almanak connects Pi, Codex, Claude Code, Antigravity, Grok Build, and other MCP clients to DuckDB.
 Your assistant can inspect tables, run read-only SQL, search document pages, trace sources, and export results.
 
@@ -20,9 +21,11 @@ Replace `codex` in the examples with `pi`, `claude`, `antigravity`, `grok`, `gem
 
 ## Use the Indonesian data
 
-Your Hugging Face account needs read access to [frsswq/almanak-curated](https://huggingface.co/datasets/frsswq/almanak-curated).
-The package includes the [table catalog](src/almanak/indonesia.yaml).
-The tables require a separate download.
+Sign in to Hugging Face and [request access to Almanak](https://huggingface.co/datasets/frsswq/almanak).
+The dataset owner reviews each request.
+While you wait, browse the [table catalog](src/almanak/indonesia.yaml) or [try the demo](#try-it-with-three-orders).
+
+After approval, use the same account to download the data and register your client.
 
 ```sh
 uv run almanak mcp-setup
@@ -37,8 +40,11 @@ The client reads the local copy without a token.
 
 Restart the client and ask it a question.
 
-> Use Almanak to find provincial minimum wage tables for Indonesia.
-> Which years do they cover?
+> Use Almanak to compare Jakarta’s monthly minimum wage in 2024 and 2025.
+> Show the amounts in rupiah, calculate the percentage change, and cite the source for each year.
+
+To check the answer, look for the two observations in `kemnaker_labor__ump_historical`.
+Use `get_source` with each row’s `source_sha256` to identify the original workbook.
 
 Run `uv run almanak mcp-setup` again to update the data, then restart the client.
 You do not need to register the server again.
@@ -121,15 +127,15 @@ Only connect data that you can share with that provider.
 
 ## About Almanak
 
-Almanak is a private data lakehouse for research on Indonesia.
-It brings official statistics, company filings, and other primary sources together.
+Almanak is a collection of Indonesian statistics and company records.
+It combines company filings from the Indonesia Stock Exchange with data from Statistics Indonesia, Bank Indonesia, and government ministries.
 Common identifiers connect companies, industries, regions, and years across tables.
 For example, analysts can group companies by the province of their headquarters and compare those groups with regional statistics.
 
 Each fact in the lakehouse carries the SHA-256 hash of its source file.
 A source manifest links that hash to the original file so analysts can trace a result back to the evidence.
 This public repository provides the MCP server, the Python SDK, and fictional sample data.
-Access to the private data requires separate permission.
+Approval to download the tables does not include access to the private source archives.
 
 ## Python SDK
 

@@ -114,7 +114,7 @@ def run_setup() -> int:
     except HfHubHTTPError as exc:
         if exc.response.status_code in (401, 403, 404):
             print(
-                "Check that your Hugging Face account and token can read frsswq/almanak-curated.",
+                "Check that your Hugging Face account and token can read frsswq/almanak.",
                 file=sys.stderr,
             )
         else:

@@ -66,7 +66,7 @@ class SetupTests(unittest.TestCase):
         self.login.assert_not_called()
         self.api.assert_called_once_with(token="test-token")
         self.api.return_value.dataset_info.assert_called_once_with(
-            "frsswq/almanak-curated", files_metadata=True
+            "frsswq/almanak", files_metadata=True
         )
         args = self.download.call_args.kwargs
         self.assertEqual(args["revision"], "abc123")
@@ -147,7 +147,7 @@ class SetupTests(unittest.TestCase):
             "private error details", response=Mock(status_code=403, headers={})
         )
         self.assertEqual(main(["mcp-setup"]), 1)
-        self.assertIn("frsswq/almanak-curated", self.errors.getvalue())
+        self.assertIn("frsswq/almanak", self.errors.getvalue())
         self.assertNotIn("private error details", self.errors.getvalue())
         self.assertFalse(active_file().exists())
         self.download.assert_not_called()

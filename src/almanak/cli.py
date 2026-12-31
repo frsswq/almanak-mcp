@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--catalog", type=Path, help="Path to a trusted YAML catalog.")
     parser.add_argument("--curated-dir", type=Path, help="Directory with local Parquet files.")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("mcp-setup", help="Download or update the private Indonesian tables.")
+    sub.add_parser("mcp-setup", help="Download or update the gated Indonesian tables.")
     sub.add_parser("mcp", help="Run the local MCP server over stdio.")
     p_config = sub.add_parser("mcp-config", help="Print MCP client settings or register Almanak.")
     p_config.add_argument(
