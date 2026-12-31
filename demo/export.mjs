@@ -1,10 +1,9 @@
-import { answer, compare, dossier, method, statistics } from "./model.mjs";
+import { answer, compare, dossier, method, region, statistics } from "./model.mjs";
 
 export function csvEscape(value) {
   if (value === null || value === undefined) return "";
   const text = String(value);
-  if (/[",\n\r]/.test(text)) return `"${text.replaceAll('"', '""')}"`;
-  return text;
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 export function toCsv(columns, rows) {
@@ -15,43 +14,43 @@ export function toCsv(columns, rows) {
 
 function dedupeSources(list) {
   const seen = new Map();
-  for (const item of list) {
-    if (!seen.has(item.sha256)) {
-      seen.set(item.sha256, {
-        label: item.label,
-        format: item.format,
-        url: item.url,
-        sha256: item.sha256,
-      });
-    }
+  for (const { label, format, url, sha256 } of list) {
+    if (!seen.has(sha256)) seen.set(sha256, { label, format, url, sha256 });
   }
   return [...seen.values()];
 }
 
+const joinSources = (sources, key) => sources.map((s) => s[key]).join("; ");
+const roundFood = (question, value) =>
+  question === "food" && value !== null ? Number(value.toFixed(2)) : value;
+
+const pack = (filename, columns, records, sources, payload) => ({
+  filename,
+  csv: toCsv(columns, records),
+  json: JSON.stringify(
+    { generated_from: "almanak-explorer", ...payload, records, sources: dedupeSources(sources) },
+    null,
+    2,
+  ),
+});
+
 export function exportQuestion({ question, province, food = "rice", year }) {
   const result = answer({ question, province, food, year });
-  const sorted = [...result.all].sort((a, b) => {
-    if (a.rank === null && b.rank === null) return a.code.localeCompare(b.code);
-    if (a.rank === null) return 1;
-    if (b.rank === null) return -1;
-    return a.rank - b.rank || a.code.localeCompare(b.code);
-  });
-
+  const sorted = [...result.all].sort((a, b) =>
+    a.rank === b.rank
+      ? a.code.localeCompare(b.code)
+      : a.rank === null
+        ? 1
+        : b.rank === null
+          ? -1
+          : a.rank - b.rank,
+  );
+  const sources = sorted.flatMap((p) => p.sources);
   if (question === "food") {
     const columns = [
-      "rank",
-      "province_code",
-      "province",
-      "year",
-      "food",
-      "kg",
-      "monthly_wage_idr",
-      "mean_price_idr_per_kg",
-      "price_days",
-      "wage_source_url",
-      "wage_source_sha256",
-      "price_source_url",
-      "price_source_sha256",
+      "rank", "province_code", "province", "year", "food", "kg",
+      "monthly_wage_idr", "mean_price_idr_per_kg", "price_days",
+      "wage_source_url", "wage_source_sha256", "price_source_url", "price_source_sha256",
     ];
     const records = sorted.map((p) => ({
       rank: p.rank,
@@ -68,37 +67,15 @@ export function exportQuestion({ question, province, food = "rice", year }) {
       price_source_url: p.sources[1].url,
       price_source_sha256: p.sources[1].sha256,
     }));
-    const sources = dedupeSources(sorted.flatMap((p) => p.sources));
-    return {
-      filename: `almanak-food-${food}-${year}`,
-      csv: toCsv(columns, records),
-      json: JSON.stringify(
-        {
-          generated_from: "almanak-explorer",
-          query: { question, province: result.selected.code, food, year },
-          method,
-          selected: records.find((r) => r.province_code === result.selected.code),
-          records,
-          sources,
-        },
-        null,
-        2,
-      ),
-    };
+    return pack(`almanak-food-${food}-${year}`, columns, records, sources, {
+      query: { question, province: result.selected.code, food, year },
+      method,
+      selected: records.find((r) => r.province_code === result.selected.code),
+    });
   }
-
   const columns = [
-    "rank",
-    "province_code",
-    "province",
-    "year",
-    "indicator",
-    "value",
-    "unit",
-    "note",
-    "source_label",
-    "source_url",
-    "source_sha256",
+    "rank", "province_code", "province", "year", "indicator",
+    "value", "unit", "note", "source_label", "source_url", "source_sha256",
   ];
   const records = sorted.map((p) => ({
     rank: p.rank,
@@ -109,45 +86,23 @@ export function exportQuestion({ question, province, food = "rice", year }) {
     value: p.value,
     unit: p.unit,
     note: p.note ?? "",
-    source_label: p.sources.map((s) => s.label).join("; "),
-    source_url: p.sources.map((s) => s.url).join("; "),
-    source_sha256: p.sources.map((s) => s.sha256).join("; "),
+    source_label: joinSources(p.sources, "label"),
+    source_url: joinSources(p.sources, "url"),
+    source_sha256: joinSources(p.sources, "sha256"),
   }));
-  const sources = dedupeSources(sorted.flatMap((p) => p.sources));
-  return {
-    filename: `almanak-${question}-${year}`,
-    csv: toCsv(columns, records),
-    json: JSON.stringify(
-      {
-        generated_from: "almanak-explorer",
-        query: { question, province: result.selected.code, year },
-        method: statistics[question].method,
-        selected: records.find((r) => r.province_code === result.selected.code),
-        records,
-        sources,
-      },
-      null,
-      2,
-    ),
-  };
+  return pack(`almanak-${question}-${year}`, columns, records, sources, {
+    query: { question, province: result.selected.code, year },
+    method: statistics[question].method,
+    selected: records.find((r) => r.province_code === result.selected.code),
+  });
 }
 
 export function exportComparison({ x, y, xFood = "rice", yFood = "rice", year }) {
   const result = compare({ x, y, xFood, yFood, year });
   const columns = [
-    "province_code",
-    "province",
-    "year",
-    "x_indicator",
-    "x_value",
-    "x_unit",
-    "x_rank",
-    "x_source_sha256",
-    "y_indicator",
-    "y_value",
-    "y_unit",
-    "y_rank",
-    "y_source_sha256",
+    "province_code", "province", "year",
+    "x_indicator", "x_value", "x_unit", "x_rank", "x_source_sha256",
+    "y_indicator", "y_value", "y_unit", "y_rank", "y_source_sha256",
   ];
   const xName = x === "food" ? `food:${xFood}` : x;
   const yName = y === "food" ? `food:${yFood}` : y;
@@ -156,53 +111,34 @@ export function exportComparison({ x, y, xFood = "rice", yFood = "rice", year })
     province: pt.province,
     year,
     x_indicator: xName,
-    x_value: x === "food" && pt.x.value !== null ? Number(pt.x.value.toFixed(2)) : pt.x.value,
+    x_value: roundFood(x, pt.x.value),
     x_unit: pt.x.unit,
     x_rank: pt.x.rank,
-    x_source_sha256: pt.x.sources.map((s) => s.sha256).join("; "),
+    x_source_sha256: joinSources(pt.x.sources, "sha256"),
     y_indicator: yName,
-    y_value: y === "food" && pt.y.value !== null ? Number(pt.y.value.toFixed(2)) : pt.y.value,
+    y_value: roundFood(y, pt.y.value),
     y_unit: pt.y.unit,
     y_rank: pt.y.rank,
-    y_source_sha256: pt.y.sources.map((s) => s.sha256).join("; "),
+    y_source_sha256: joinSources(pt.y.sources, "sha256"),
   }));
-  const sources = dedupeSources(
+  return pack(
+    `almanak-compare-${x}-vs-${y}-${year}`,
+    columns,
+    records,
     result.points.flatMap((pt) => [...pt.x.sources, ...pt.y.sources]),
+    { query: { x, y, xFood, yFood, year }, complete_provinces: result.complete },
   );
-  return {
-    filename: `almanak-compare-${x}-vs-${y}-${year}`,
-    csv: toCsv(columns, records),
-    json: JSON.stringify(
-      {
-        generated_from: "almanak-explorer",
-        query: { x, y, xFood, yFood, year },
-        complete_provinces: result.complete,
-        records,
-        sources,
-      },
-      null,
-      2,
-    ),
-  };
 }
 
 export function exportDossier({ province, compareProvince = "", year, food = "rice" }) {
-  const list = [dossier({ province, year, food })];
-  if (compareProvince && compareProvince !== province) {
+  const first = dossier({ province, year, food });
+  const list = [first];
+  if (compareProvince && region(compareProvince) !== first.code) {
     list.push(dossier({ province: compareProvince, year, food }));
   }
   const columns = [
-    "province_code",
-    "province",
-    "indicator",
-    "year",
-    "value",
-    "unit",
-    "rank",
-    "coverage",
-    "yoy_pct",
-    "source_url",
-    "source_sha256",
+    "province_code", "province", "indicator", "year", "value", "unit",
+    "rank", "coverage", "yoy_pct", "source_url", "source_sha256",
   ];
   const records = list.flatMap((entry) =>
     entry.items.map((item) => ({
@@ -210,53 +146,34 @@ export function exportDossier({ province, compareProvince = "", year, food = "ri
       province: entry.province,
       indicator: item.question === "food" ? `food:${food}` : item.question,
       year: item.year,
-      value:
-        item.question === "food" && item.selected.value !== null
-          ? Number(item.selected.value.toFixed(2))
-          : item.selected.value,
+      value: roundFood(item.question, item.selected.value),
       unit: item.selected.unit,
       rank: item.selected.rank,
       coverage: item.coverage,
       yoy_pct: item.pctChange === null ? null : Number(item.pctChange.toFixed(2)),
-      source_url: item.selected.sources.map((s) => s.url).join("; "),
-      source_sha256: item.selected.sources.map((s) => s.sha256).join("; "),
+      source_url: joinSources(item.selected.sources, "url"),
+      source_sha256: joinSources(item.selected.sources, "sha256"),
     })),
   );
-  const sources = dedupeSources(
+  return pack(
+    `almanak-provinces-${list.map((e) => e.code).join("-vs-")}-${year}`,
+    columns,
+    records,
     list.flatMap((entry) => entry.items.flatMap((item) => item.selected.sources)),
+    { query: { province: first.code, compareProvince: list[1]?.code ?? null, year, food } },
   );
-  const suffix = list.map((e) => e.code).join("-vs-");
-  return {
-    filename: `almanak-provinces-${suffix}-${year}`,
-    csv: toCsv(columns, records),
-    json: JSON.stringify(
-      {
-        generated_from: "almanak-explorer",
-        query: { province: list[0].code, compareProvince: list[1]?.code ?? null, year, food },
-        records,
-        sources,
-      },
-      null,
-      2,
-    ),
-  };
 }
 
 export function exportSqlResult({ sql, columns, rows }) {
   const objects = rows.map((row) =>
     Object.fromEntries(columns.map((col, idx) => [col, row[idx] ?? null])),
   );
+  const csvRows = rows.map((row) => columns.map((_, idx) => csvEscape(row[idx])).join(","));
   return {
     filename: "almanak-sql-result",
-    csv: toCsv(columns, objects),
+    csv: `${[columns.map(csvEscape).join(","), ...csvRows].join("\n")}\n`,
     json: JSON.stringify(
-      {
-        generated_from: "almanak-explorer-sql",
-        sql,
-        row_count: rows.length,
-        columns,
-        records: objects,
-      },
+      { generated_from: "almanak-explorer-sql", sql, row_count: rows.length, columns, records: objects },
       null,
       2,
     ),

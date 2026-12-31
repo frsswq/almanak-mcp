@@ -8,17 +8,29 @@
       return;
     }
     const now = Date.now();
-    const recent = JSON.parse(sessionStorage.getItem(key) ?? "[]").filter(
-      (time) => now - time < 60_000
-    );
-    // Stop after three tries, so that a real fault cannot reload the page forever.
-    if (recent.length >= 3) {
-      return;
+    try {
+      let parsed = [];
+      try {
+        parsed = JSON.parse(sessionStorage.getItem(key) ?? "[]");
+      } catch {
+        parsed = [];
+      }
+      const recent = Array.isArray(parsed)
+        ? parsed.filter(
+            (time) => typeof time === "number" && now - time < 60_000
+          )
+        : [];
+      // Stop after three tries, so that a real fault cannot reload the page forever.
+      if (recent.length >= 3) {
+        return;
+      }
+      sessionStorage.setItem(key, JSON.stringify([...recent, now]));
+      waiting = true;
+      // The new files can take a few seconds to reach every server.
+      setTimeout(() => location.reload(), recent.length * 2000);
+    } catch {
+      // Blocked storage: fail closed so we cannot reload in a loop.
     }
-    sessionStorage.setItem(key, JSON.stringify([...recent, now]));
-    waiting = true;
-    // The new files can take a few seconds to reach every server.
-    setTimeout(() => location.reload(), recent.length * 2000);
   };
   addEventListener(
     "error",

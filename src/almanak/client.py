@@ -68,7 +68,7 @@ class Vault:
                 mode=self.mode,
                 curated_dir=self.curated_dir,
             )
-            if self.mode == "local" and not Path(uri).exists():
+            if self.mode == "local" and not Path(uri).is_file():
                 continue
             self.con.execute(
                 f"CREATE OR REPLACE VIEW {_identifier(spec.view_name)} AS SELECT * FROM read_parquet({_sql_quote(uri)});"
@@ -93,9 +93,8 @@ class Vault:
         return pl.scan_parquet(path)
 
     def sql(self, query: str, params: list[Any] | None = None) -> pl.DataFrame:
-        if params is not None:
-            return _relation_to_polars(self.con.sql(query, params=params))
-        return _relation_to_polars(self.con.sql(query))
+        rel = self.con.sql(query) if params is None else self.con.sql(query, params=params)
+        return _relation_to_polars(rel)
 
     def search_docs(
         self,
@@ -140,26 +139,13 @@ class Vault:
         sql = f"""
             WITH candidates AS (
                 SELECT
-                    ticker,
-                    entity_id,
-                    year,
-                    doc_type,
-                    filename,
-                    page_num,
-                    source_sha256,
-                    page_text,
-                    LOWER(page_text) AS lower_text
+                    ticker, entity_id, year, doc_type, filename, page_num, source_sha256,
+                    page_text, LOWER(page_text) AS lower_text
                 FROM {_identifier(self.catalog.get_table(table).view_name)}
                 {meta_where}
             )
             SELECT
-                ticker,
-                entity_id,
-                year,
-                doc_type,
-                filename,
-                page_num,
-                source_sha256,
+                ticker, entity_id, year, doc_type, filename, page_num, source_sha256,
                 CAST({" + ".join(score_parts)} AS INTEGER) AS match_score,
                 TRIM(
                     SUBSTR(

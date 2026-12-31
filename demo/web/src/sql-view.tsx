@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { exportSqlResult } from "../../export.mjs";
 import { publicTables } from "../../model.mjs";
 import type { Filters } from "./questions";
-import { defaultSql, downloadFile } from "./questions";
+import { defaultSql, downloadBundle } from "./questions";
 
 type CellValue = string | number | null;
 
@@ -132,51 +132,55 @@ const loadDatabase = (): Promise<SqliteDb> => {
       `,
     });
 
+    const insert = <T,>(
+      sql: string,
+      rows: T[],
+      pick: (row: T) => CellValue[]
+    ) => {
+      for (const row of rows) {
+        db.exec({ sql, bind: pick(row) });
+      }
+    };
     db.exec({ sql: "BEGIN;" });
-    for (const row of tables.provinces) {
-      db.exec({
-        sql: "INSERT INTO provinces VALUES (?, ?);",
-        bind: [row.province_code, row.province],
-      });
-    }
-    for (const row of tables.food_purchasing_power) {
-      db.exec({
-        sql: "INSERT INTO food_purchasing_power VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        bind: [
-          row.province_code,
-          row.province,
-          row.year,
-          row.food,
-          row.kg,
-          row.monthly_wage_idr,
-          row.mean_price_idr_per_kg,
-          row.price_days,
-          row.wage_source_sha256,
-          row.price_source_sha256,
-        ],
-      });
-    }
-    for (const row of tables.province_indicators) {
-      db.exec({
-        sql: "INSERT INTO province_indicators VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
-        bind: [
-          row.province_code,
-          row.province,
-          row.year,
-          row.indicator,
-          row.value,
-          row.unit,
-          row.note,
-          row.source_sha256,
-        ],
-      });
-    }
-    for (const row of tables.sources) {
-      db.exec({
-        sql: "INSERT INTO sources VALUES (?, ?, ?, ?);",
-        bind: [row.source_sha256, row.label, row.format, row.url],
-      });
-    }
+    insert("INSERT INTO provinces VALUES (?, ?);", tables.provinces, (row) => [
+      row.province_code,
+      row.province,
+    ]);
+    insert(
+      "INSERT INTO food_purchasing_power VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+      tables.food_purchasing_power,
+      (row) => [
+        row.province_code,
+        row.province,
+        row.year,
+        row.food,
+        row.kg,
+        row.monthly_wage_idr,
+        row.mean_price_idr_per_kg,
+        row.price_days,
+        row.wage_source_sha256,
+        row.price_source_sha256,
+      ]
+    );
+    insert(
+      "INSERT INTO province_indicators VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
+      tables.province_indicators,
+      (row) => [
+        row.province_code,
+        row.province,
+        row.year,
+        row.indicator,
+        row.value,
+        row.unit,
+        row.note,
+        row.source_sha256,
+      ]
+    );
+    insert(
+      "INSERT INTO sources VALUES (?, ?, ?, ?);",
+      tables.sources,
+      (row) => [row.source_sha256, row.label, row.format, row.url]
+    );
     db.exec({
       sql: `
         CREATE VIEW foreign_investment AS SELECT * FROM province_indicators WHERE indicator = 'investment';
@@ -298,23 +302,9 @@ const SqlView = ({
     if (!result) {
       return;
     }
-    const bundle = exportSqlResult({
-      sql,
-      columns: result.columns,
-      rows: result.rows,
-    });
-    if (format === "csv") {
-      downloadFile(
-        `${bundle.filename}.csv`,
-        bundle.csv,
-        "text/csv;charset=utf-8"
-      );
-      return;
-    }
-    downloadFile(
-      `${bundle.filename}.json`,
-      bundle.json,
-      "application/json;charset=utf-8"
+    downloadBundle(
+      exportSqlResult({ sql, columns: result.columns, rows: result.rows }),
+      format
     );
   };
 

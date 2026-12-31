@@ -26,6 +26,7 @@ import {
   exportQuestion,
   exportSqlResult,
 } from "./export.mjs";
+import { describePage, renderCardSvg, rewriteHtml } from "./meta.mjs";
 
 const allowed = { REQUESTS: { limit: async () => ({ success: true }) } };
 const send = (path, init, env = allowed) =>
@@ -330,4 +331,300 @@ test("Reject unsupported tools, bad inputs, invalid origins, large requests and 
     (await send("/mcp", {}, { REQUESTS: { limit: async () => ({ success: false }) } })).status,
     429,
   );
+});
+
+function mulberry32(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n") {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += ch;
+    }
+  }
+  return rows;
+}
+
+test("Property: linearTicks and logTicks stay finite, ordered, and within range", () => {
+  const rand = mulberry32(20261231);
+  for (let i = 0; i < 1000; i++) {
+    const min = 10 ** (-4 + rand() * 18);
+    const max = min * (1.005 + rand() * 10 ** (rand() * 6));
+    const count = 2 + Math.floor(rand() * 7);
+    const lt = logTicks(min, max, count);
+    assert.ok(lt.length >= 2 && lt.length <= count, `logTicks(${min}, ${max}, ${count}) -> ${lt}`);
+    for (let j = 0; j < lt.length; j++) {
+      assert.ok(Number.isFinite(lt[j]) && lt[j] >= min && lt[j] <= max);
+      if (j > 0) assert.ok(lt[j] > lt[j - 1]);
+    }
+    const lin = linearTicks(max, count);
+    assert.ok(lin.length >= 1 && lin.length <= count + 1, `linearTicks(${max}, ${count}) -> ${lin}`);
+    assert.equal(lin[0], 0);
+    for (let j = 0; j < lin.length; j++) {
+      assert.ok(Number.isFinite(lin[j]) && lin[j] >= 0 && lin[j] <= max * (1 + 1e-11));
+      if (j > 0) assert.ok(lin[j] > lin[j - 1]);
+    }
+  }
+  assert.deepEqual(linearTicks(0, 5), []);
+  assert.deepEqual(linearTicks(-5, 5), []);
+  assert.deepEqual(logTicks(0, 10, 4), []);
+  assert.deepEqual(logTicks(10, 10, 4), []);
+  assert.deepEqual(logTicks(10, 5, 4), []);
+});
+
+test("Property: rewriteHtml and renderCardSvg stay safe across hostile URLs", () => {
+  const sampleHtml = `<!doctype html><html><head><title>Base</title><meta name="description" content="Base" /><meta property="og:title" content="Base" /><meta property="og:description" content="Base" /><meta property="og:url" content="https://example.org/" /></head><body><main>ok</main></body></html>`;
+  const rand = mulberry32(4242);
+  const tokens = [
+    "$&",
+    "$$",
+    "$`",
+    "$'",
+    "$1",
+    "<script>",
+    '" onload="alert(1)',
+    "Jakarta",
+    "3100",
+    "7200",
+    "__proto__",
+    "food",
+    "investment",
+    "compare",
+    "sql",
+    "mcp",
+    "2025",
+    "9999",
+    "rice",
+    "beef",
+    "unknown",
+  ];
+  const keys = ["view", "question", "province", "food", "year", "x", "y", "xFood", "yFood", "extra"];
+  for (let i = 0; i < 150; i++) {
+    const params = [];
+    const n = 1 + Math.floor(rand() * 5);
+    for (let j = 0; j < n; j++) {
+      params.push(`${keys[Math.floor(rand() * keys.length)]}=${tokens[Math.floor(rand() * tokens.length)]}`);
+    }
+    const url = `https://example.org/?${params.join("&")}`;
+    const meta = describePage(url);
+    const html = rewriteHtml(sampleHtml, meta);
+    assert.equal(html.match(/<title>/g)?.length, 1);
+    assert.equal(html.match(/<meta /g)?.length, 4);
+    assert.equal(html.match(/<body>/g)?.length, 1);
+    assert.ok(!html.includes("<script>"));
+    const ogUrl = html.match(/<meta property="og:url" content="([^"]*)" \/>/);
+    assert.ok(ogUrl, `Missing og:url for ${url}`);
+    assert.equal(
+      ogUrl[1]
+        .replaceAll("&quot;", '"')
+        .replaceAll("&gt;", ">")
+        .replaceAll("&lt;", "<")
+        .replaceAll("&amp;", "&"),
+      meta.canonicalUrl,
+    );
+    const svg = renderCardSvg(url);
+    assert.ok(svg.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
+    assert.ok(svg.endsWith("</svg>"));
+    assert.ok(!svg.includes("<script>"));
+  }
+});
+
+test("Property: Worker home route never loops to /index.html or breaks on conditional headers", async () => {
+  const sampleHtml = `<!doctype html><html><head><title>Base</title><meta name="description" content="Base" /><meta property="og:title" content="Base" /><meta property="og:description" content="Base" /><meta property="og:url" content="https://example.org/" /></head><body></body></html>`;
+  const rand = mulberry32(777);
+  const queries = ["", "?question=food&province=3100&year=2025", "?view=compare&x=fires&y=transfers", "?foo=$&", "?view=sql"];
+  const env = {
+    ...allowed,
+    ASSETS: {
+      fetch: async (input, init) => {
+        const req = new Request(input, init);
+        assert.equal(new URL(req.url).pathname, "/");
+        assert.equal(req.headers.has("If-None-Match"), false);
+        assert.equal(req.headers.has("If-Modified-Since"), false);
+        return new Response(sampleHtml, {
+          status: 200,
+          headers: { "Content-Type": "text/html", ETag: '"v1"', "Content-Length": "999" },
+        });
+      },
+    },
+  };
+  for (let i = 0; i < 60; i++) {
+    const method = rand() < 0.5 ? "GET" : "HEAD";
+    const query = queries[Math.floor(rand() * queries.length)];
+    const res = await send(
+      `/${query}`,
+      { method, headers: { "If-None-Match": '"v1"', "If-Modified-Since": "Wed, 21 Oct 2015 07:28:00 GMT" } },
+      env,
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("cache-control"), "no-cache");
+    assert.equal(res.headers.get("etag"), null);
+    assert.equal(res.headers.get("content-length"), null);
+    const body = await res.text();
+    if (method === "HEAD") assert.equal(body, "");
+    else assert.match(body, /<title>.*Almanak<\/title>/);
+  }
+  const postRes = await send("/", { method: "POST" }, env);
+  assert.equal(postRes.status, 405);
+  assert.equal(postRes.headers.get("allow"), "GET, HEAD");
+});
+
+test("Property: recover.js caps reloads at 3 per 60s and survives storage faults", () => {
+  const code = readFileSync(new URL("./web/public/recover.js", import.meta.url), "utf8");
+  const rand = mulberry32(9001);
+  for (let trial = 0; trial < 40; trial++) {
+    const saved = new Map();
+    const reloadTimes = [];
+    let now = 1_700_000_000_000;
+    for (let step = 0; step < 15; step++) {
+      now += Math.floor(rand() * 25_000);
+      const onLine = rand() > 0.25;
+      const listeners = {};
+      runInNewContext(code, {
+        Date: { now: () => now },
+        addEventListener: (name, listener) => (listeners[name] = listener),
+        location: { reload: () => reloadTimes.push(now) },
+        navigator: { onLine },
+        sessionStorage: {
+          getItem: (key) => saved.get(key) ?? null,
+          setItem: (key, value) => saved.set(key, value),
+        },
+        setTimeout: (cb) => cb(),
+      });
+      const kind = Math.floor(rand() * 4);
+      const before = reloadTimes.length;
+      if (kind === 0) listeners.error({ target: { src: "https://example.org/assets/a.js" } });
+      else if (kind === 1) listeners["vite:preloadError"]({});
+      else if (kind === 2) listeners.error({ target: { src: "https://example.org/mark.svg" } });
+      else listeners.error({ target: {} });
+      if (!onLine || kind >= 2) assert.equal(reloadTimes.length, before);
+      const inWindow = reloadTimes.filter((t) => now - t < 60_000).length;
+      assert.ok(inWindow <= 3, `Exceeded 3 reloads in 60s window: ${reloadTimes}`);
+    }
+  }
+  for (const broken of ["{bad", "null", "123", '["x", null]']) {
+    let reloads = 0;
+    const saved = new Map([["almanak-reloads", broken]]);
+    const listeners = {};
+    runInNewContext(code, {
+      addEventListener: (n, fn) => (listeners[n] = fn),
+      location: { reload: () => reloads++ },
+      navigator: { onLine: true },
+      sessionStorage: {
+        getItem: (k) => saved.get(k) ?? null,
+        setItem: (k, v) => saved.set(k, v),
+      },
+      setTimeout: (fn) => fn(),
+    });
+    listeners["vite:preloadError"]({});
+    assert.equal(reloads, 1);
+  }
+  let blockedReloads = 0;
+  const blockedListeners = {};
+  runInNewContext(code, {
+    addEventListener: (n, fn) => (blockedListeners[n] = fn),
+    location: { reload: () => blockedReloads++ },
+    navigator: { onLine: true },
+    sessionStorage: {
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+      setItem: () => {
+        throw new Error("SecurityError");
+      },
+    },
+    setTimeout: (fn) => fn(),
+  });
+  blockedListeners["vite:preloadError"]({});
+  assert.equal(blockedReloads, 0);
+});
+
+test("Property: SQL CSV export preserves duplicate columns and special chars; dossier deduplicates aliases", () => {
+  const rand = mulberry32(5555);
+  const cells = [null, "", "plain", "a,b", 'say "hi"', "line1\nline2", "123", 0, -42.5, "a\rb"];
+  for (let i = 0; i < 80; i++) {
+    const ncols = 2 + Math.floor(rand() * 4);
+    const columns = Array.from({ length: ncols }, () => (rand() < 0.5 ? "dup" : `c${Math.floor(rand() * 2)}`));
+    const nrows = Math.floor(rand() * 6);
+    const rows = Array.from({ length: nrows }, () =>
+      Array.from({ length: ncols }, () => cells[Math.floor(rand() * cells.length)]),
+    );
+    const exp = exportSqlResult({ sql: "SELECT 1", columns, rows });
+    const parsed = parseCsv(exp.csv);
+    assert.deepEqual(parsed[0], columns);
+    assert.equal(parsed.length, nrows + 1);
+    for (let r = 0; r < nrows; r++) {
+      assert.deepEqual(
+        parsed[r + 1],
+        rows[r].map((v) => (v === null || v === undefined ? "" : String(v))),
+      );
+    }
+  }
+  for (const [code, name] of Object.entries(provinces)) {
+    const same = exportDossier({ province: name, compareProvince: code, year: 2025 });
+    assert.equal(JSON.parse(same.json).records.length, questions.length);
+  }
+  assert.equal(
+    JSON.parse(exportDossier({ province: "Jakarta", compareProvince: "3100", year: 2025 }).json)
+      .records.length,
+    questions.length,
+  );
+  assert.equal(
+    JSON.parse(exportDossier({ province: "Jakarta", compareProvince: "7200", year: 2025 }).json)
+      .records.length,
+    questions.length * 2,
+  );
+});
+
+test("Property: answer() ranking and lower counts match O(N^2) oracle across all slices", () => {
+  for (const question of questions) {
+    for (const year of yearsFor(question)) {
+      const foodList = question === "food" ? foods : ["rice"];
+      for (const food of foodList) {
+        const { all, ranking } = answer({ question, province: "3100", year, food });
+        const known = all.filter((p) => p.value !== null);
+        assert.equal(ranking.length, known.length);
+        for (const p of all) {
+          if (p.value === null) {
+            assert.equal(p.rank, null);
+            assert.equal(p.lower, null);
+          } else {
+            assert.equal(p.rank, 1 + known.filter((o) => o.value > p.value).length);
+            assert.equal(p.lower, known.filter((o) => o.value < p.value).length);
+          }
+        }
+      }
+    }
+  }
 });

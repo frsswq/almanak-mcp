@@ -10,7 +10,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-import { downloadFile } from "./questions";
+import { downloadBundle } from "./questions";
 
 export const ExportDialog = ({
   triggerLabel = "Export",
@@ -26,16 +26,7 @@ export const ExportDialog = ({
   imageUrl?: string;
 }) => {
   const handleDownload = (format: "csv" | "json") => {
-    const file = bundle();
-    if (format === "csv") {
-      downloadFile(`${file.filename}.csv`, file.csv, "text/csv;charset=utf-8");
-      return;
-    }
-    downloadFile(
-      `${file.filename}.json`,
-      file.json,
-      "application/json;charset=utf-8"
-    );
+    downloadBundle(bundle(), format);
   };
 
   return (

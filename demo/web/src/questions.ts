@@ -1,13 +1,22 @@
+import {
+  formatDollars,
+  formatRupiahTrillion,
+  nearestYear,
+  oneDecimal,
+  safeProvince,
+  whole,
+} from "../../meta.mjs";
 import type { answer } from "../../model.mjs";
 import {
   commonYears,
   foods,
   method,
   provinces,
-  region,
   statistics,
   yearsFor,
 } from "../../model.mjs";
+
+export { nearestYear, sourceName } from "../../meta.mjs";
 
 export type Result = ReturnType<typeof answer>;
 export interface Source {
@@ -87,31 +96,12 @@ interface View {
   method: string;
 }
 
-const oneDecimal = new Intl.NumberFormat("en-US", {
-  maximumFractionDigits: 1,
-  minimumFractionDigits: 1,
-});
-const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 export const rupiah = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "IDR",
   currencyDisplay: "narrowSymbol",
   maximumFractionDigits: 0,
 });
-const dollars = (value: number) => {
-  if (value >= 999_500_000) {
-    return `$${oneDecimal.format(value / 1e9)}B`;
-  }
-  return value > 0 && value < 500_000
-    ? "<$1M"
-    : `$${whole.format(value / 1e6)}M`;
-};
-const rupiahTrillion = (value: number) => {
-  if (value >= 999_500_000_000) {
-    return `Rp ${oneDecimal.format(value / 1e12)}T`;
-  }
-  return `Rp ${whole.format(value / 1e9)}B`;
-};
 const compact = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumFractionDigits: 1,
@@ -137,7 +127,7 @@ export const views: Record<Question, View> = {
     label: "Foreign investment",
     title: "Which provinces attract foreign investment?",
     measure: () => "Foreign investment",
-    format: dollars,
+    format: formatDollars,
     shortFormat: (value) => `$${compact.format(value)}`,
     unit: () => "in foreign investment",
     example: (place, year) =>
@@ -185,7 +175,7 @@ export const views: Record<Question, View> = {
     label: "Fiscal transfers",
     title: "How much central funding reaches each province?",
     measure: () => "Fiscal transfers",
-    format: rupiahTrillion,
+    format: formatRupiahTrillion,
     shortFormat: (value) => `Rp ${compact.format(value)}`,
     unit: () => "in fiscal transfers",
     example: (place, year) =>
@@ -210,10 +200,6 @@ export const workbenchTabs: { id: "compare" | "sql"; label: string }[] = [
 export const isQuestion = (value: string | null): value is Question =>
   (tabs as (string | null)[]).includes(value);
 
-// Labels of split sources end in a file number, for example "(1/4)".
-export const sourceName = ({ label }: Source) =>
-  label.replace(/ \(\d+\/\d+\)$/u, "");
-
 export const provinceOptions = Object.entries(provinces)
   .map(([value, label]) => ({ value, label }))
   .toSorted((a, b) => a.label.localeCompare(b.label));
@@ -227,9 +213,6 @@ export const questionOptions = tabs.map((value) => ({
   value,
   label: views[value].label,
 }));
-
-export const nearestYear = (available: number[], year: number) =>
-  available.includes(year) ? year : (available.at(-1) ?? year);
 
 const includes = <T extends string>(
   list: readonly T[],
@@ -248,17 +231,6 @@ export const yearOptions = (
   return filters.mode === "mcp" && !usesStatistic(filters.tool)
     ? yearsFor("food")
     : yearsFor(filters.question);
-};
-
-const safeRegion = (raw: string | null, fallback: string) => {
-  if (!raw) {
-    return fallback;
-  }
-  try {
-    return region(raw);
-  } catch {
-    return fallback;
-  }
 };
 
 const connectState = (params: URLSearchParams, question: Question) => {
@@ -288,11 +260,11 @@ export const initialFilters = (): Filters => {
       : mapQuestion;
   const rawFood = params.get("food") ?? "rice";
   const food = foods.includes(rawFood) ? rawFood : "rice";
-  const province = safeRegion(params.get("province"), "3100");
+  const province = safeProvince(params.get("province"), "3100");
   const rawCompare = params.get("compare");
   const defaultCompare = province === "7200" ? "3100" : "7200";
   const compareProvince =
-    rawCompare === "none" ? "none" : safeRegion(rawCompare, defaultCompare);
+    rawCompare === "none" ? "none" : safeProvince(rawCompare, defaultCompare);
   const rawX = params.get("x");
   const rawY = params.get("y");
   const x: Question = isQuestion(rawX) ? rawX : "investment";
@@ -385,16 +357,19 @@ export const cardUrl = (filters: Filters) => {
   return shared.href;
 };
 
-export const downloadFile = (
-  filename: string,
-  content: string,
-  mimeType: string
+export const downloadBundle = (
+  bundle: { filename: string; csv: string; json: string },
+  format: "csv" | "json"
 ) => {
-  const blob = new Blob([content], { type: mimeType });
+  const mimeType =
+    format === "csv"
+      ? "text/csv;charset=utf-8"
+      : "application/json;charset=utf-8";
+  const blob = new Blob([bundle[format]], { type: mimeType });
   const href = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = href;
-  anchor.download = filename;
+  anchor.download = `${bundle.filename}.${format}`;
   document.body.append(anchor);
   anchor.click();
   anchor.remove();

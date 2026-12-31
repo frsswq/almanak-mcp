@@ -58,25 +58,32 @@ def _select(session: Vault, sql: str, limit: int) -> str:
 
 def _rows(result: duckdb.DuckDBPyConnection, limit: int) -> dict[str, Any]:
     """Keep complete rows. Encode dates and decimals as text."""
-    rows = []
-    output = {
+    output: dict[str, Any] = {
         "columns": [col[0] for col in result.description or []],
-        "rows": rows,
+        "rows": [],
         "truncated": False,
     }
     remaining = MAX_CHARS - len(json.dumps(output))
     if remaining < 0:
         raise ToolError("Column names exceed the response limit. Use shorter aliases.")
-    while (row := result.fetchone()) is not None:
-        if len(rows) == limit:
-            output["truncated"] = True
-            break
+    fetched = result.fetchall()
+    if len(fetched) > limit:
+        output["truncated"] = True
+        fetched = fetched[:limit]
+    try:
+        encoded = json.dumps(fetched, default=str, allow_nan=False)
+        if len(encoded) - 2 <= remaining:
+            output["rows"] = json.loads(encoded)
+            return output
+    except ValueError:
+        pass
+    for row in fetched:
         data = json.dumps(row, default=str, allow_nan=False)
-        remaining -= len(data) + (2 if rows else 0)
+        remaining -= len(data) + (2 if output["rows"] else 0)
         if remaining < 0:
             output["truncated"] = True
             break
-        rows.append(json.loads(data))
+        output["rows"].append(json.loads(data))
     return output
 
 

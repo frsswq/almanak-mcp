@@ -8,20 +8,22 @@ export const method =
   "Monthly provincial minimum wage divided by the mean of reported daily traditional-market prices per kg. This assumes the entire wage goes to one food.";
 export class InputError extends Error {}
 
+const provinceCodes = Object.keys(provinces).sort();
+const regionLookup = new Map([
+  ["jakarta", "3100"],
+  ...Object.entries(provinces).flatMap(([id, label]) => [
+    [id, id],
+    [label.toLowerCase(), id],
+  ]),
+]);
+
 export function region(value) {
-  if (typeof value === "string") {
-    const name = value.trim().toLowerCase();
-    if (name === "jakarta") return "3100";
-    for (const [id, label] of Object.entries(provinces)) {
-      if (name === id || name === label.toLowerCase()) return id;
-    }
-  }
+  const code = typeof value === "string" ? regionLookup.get(value.trim().toLowerCase()) : undefined;
+  if (code) return code;
   throw new InputError("Choose a province from list_provinces.");
 }
 
-function source([sha256, url]) {
-  return { url, sha256 };
-}
+const source = ([sha256, url]) => ({ url, sha256 });
 
 function point(code, food, year) {
   const row = data.series[code][year];
@@ -40,16 +42,34 @@ function point(code, food, year) {
   };
 }
 
+/** @template {(...args: any[]) => any} F @param {F} fn @returns {F} */
+function memo(fn) {
+  const cache = new Map();
+  return /** @type {F} */ ((...args) => {
+    const key = args.join("\0");
+    if (!cache.has(key)) cache.set(key, fn(...args));
+    return cache.get(key);
+  });
+}
+
+const exploreTrend = memo((code, food) => years.map((y) => point(code, food, y)));
+const exploreRanking = memo((food, year) =>
+  provinceCodes
+    .map((id) => point(id, food, year))
+    .sort((a, b) => b.kg - a.kg || a.code.localeCompare(b.code)),
+);
+
 export function explore({ province, food, year }) {
   const code = region(province);
   if (!foods.includes(food) || !years.includes(year))
     throw new InputError("Use rice, eggs, chicken, beef or sugar and a year from 2018 to 2025.");
-  const trend = years.map((y) => point(code, food, y));
-  const selected = trend[years.indexOf(year)];
-  const ranking = Object.keys(provinces)
-    .map((id) => point(id, food, year))
-    .sort((a, b) => b.kg - a.kg || a.code.localeCompare(b.code));
-  return { selected, trend, ranking, method };
+  const trend = exploreTrend(code, food);
+  return {
+    selected: trend[years.indexOf(year)],
+    trend,
+    ranking: exploreRanking(food, year),
+    method,
+  };
 }
 
 const papua =
@@ -93,11 +113,24 @@ export const statistics = {
 };
 export const questions = ["food", ...Object.keys(statistics)];
 
+/** @type {Record<string, number[]>} */
+const yearsByQuestion = {
+  food: years,
+  ...Object.fromEntries(
+    Object.keys(statistics).map((id) => [id, Object.keys(indicators[id].sources).map(Number)]),
+  ),
+};
+const partialSets = Object.fromEntries(
+  Object.entries(indicators).map(([id, ind]) => [
+    id,
+    new Set(ind.partial.map(([c, y]) => `${c}:${y}`)),
+  ]),
+);
+
 export function yearsFor(question) {
-  if (question === "food") return years;
-  if (!Object.hasOwn(statistics, question))
+  if (!Object.hasOwn(yearsByQuestion, question))
     throw new InputError("Use food, investment, fires, layoffs, housing or transfers.");
-  return Object.keys(indicators[question].sources).map(Number);
+  return yearsByQuestion[question];
 }
 
 export function commonYears(x, y) {
@@ -118,15 +151,13 @@ function resolveSources(question, code, year) {
 }
 
 function statistic(question, code, year) {
-  const { series, partial } = indicators[question];
-  const { unit } = statistics[question];
-  const value = series[code][year];
+  const value = indicators[question].series[code][year];
   const note =
     value === null
       ? question === "housing"
         ? "No subsidized home loans were recorded for this province in this year."
         : "The source has no full-year figure for this province."
-      : partial.some(([c, y]) => c === code && y === year)
+      : partialSets[question].has(`${code}:${year}`)
         ? "The source has figures for only three quarters of this year."
         : undefined;
   return {
@@ -134,7 +165,7 @@ function statistic(question, code, year) {
     province: provinces[code],
     year,
     value,
-    unit,
+    unit: statistics[question].unit,
     ...(note && { note }),
     sources: resolveSources(question, code, year),
   };
@@ -170,47 +201,72 @@ function purchase(code, food, year) {
   };
 }
 
+const getDatum = (question, code, food, year) =>
+  question === "food" ? purchase(code, food, year) : statistic(question, code, year);
+
+const questionSlice = memo((question, food, year) => {
+  const raw = provinceCodes.map((id) => getDatum(question, id, food, year));
+  const known = raw
+    .filter((p) => p.value !== null)
+    .sort((a, b) => /** @type {number} */ (b.value) - /** @type {number} */ (a.value) || a.code.localeCompare(b.code));
+  /** @type {Map<string, ReturnType<typeof getDatum> & { rank: number | null, lower: number | null }>} */
+  const byCode = new Map();
+  /** @type {(ReturnType<typeof getDatum> & { rank: number, lower: number })[]} */
+  const ranking = [];
+  for (let i = 0; i < known.length; ) {
+    let end = i + 1;
+    while (end < known.length && known[end].value === known[i].value) end++;
+    const rank = i + 1;
+    const lower = known.length - end;
+    for (let j = i; j < end; j++) {
+      const placed = { ...known[j], rank, lower };
+      ranking.push(placed);
+      byCode.set(placed.code, placed);
+    }
+    i = end;
+  }
+  const all = raw.map((p) => byCode.get(p.code) ?? { ...p, rank: null, lower: null });
+  for (const p of all) byCode.set(p.code, p);
+  return { ranking, all, byCode };
+});
+
+const questionTrend = memo((question, code, food) =>
+  yearsByQuestion[question].map((y) => getDatum(question, code, food, y)),
+);
+
 // Ties share a rank. Provinces without a figure have no rank.
 export function answer({ question, province, year, food = "rice" }) {
   const code = region(province);
   const available = yearsFor(question);
-  if (!available.includes(year) || !foods.includes(food))
+  if (!foods.includes(food))
+    throw new InputError("Use rice, eggs, chicken, beef or sugar.");
+  if (!available.includes(year))
     throw new InputError(`Use a year from ${available[0]} to ${available.at(-1)}.`);
-  const get = (id, y) =>
-    question === "food" ? purchase(id, food, y) : statistic(question, id, y);
-  const all = Object.keys(provinces).map((id) => get(id, year));
-  const known = all.filter((p) => p.value !== null);
-  const place = (p) => ({
-    ...p,
-    rank: p.value === null ? null : 1 + known.filter((other) => other.value > p.value).length,
-    lower: p.value === null ? null : known.filter((other) => other.value < p.value).length,
-  });
+  const { ranking, all, byCode } = questionSlice(question, question === "food" ? food : "rice", year);
   return {
-    selected: place(get(code, year)),
-    trend: available.map((y) => get(code, y)),
-    ranking: known.map(place).sort((a, b) => a.rank - b.rank || a.code.localeCompare(b.code)),
-    all: all.map(place),
+    selected: /** @type {NonNullable<ReturnType<typeof byCode.get>>} */ (byCode.get(code)),
+    trend: questionTrend(question, code, question === "food" ? food : "rice"),
+    ranking,
+    all,
   };
 }
 
 export function compare({ x, y, xFood = "rice", yFood = "rice", year }) {
   if (!questions.includes(x) || !questions.includes(y))
     throw new InputError("Use food, investment, fires, layoffs, housing or transfers.");
+  if (!foods.includes(xFood) || !foods.includes(yFood))
+    throw new InputError("Use rice, eggs, chicken, beef or sugar.");
   const shared = commonYears(x, y);
   if (!shared.includes(year))
     throw new InputError(`Use a shared year from ${shared[0]} to ${shared.at(-1)}.`);
-  const left = answer({ question: x, province: "3100", food: xFood, year });
-  const right = answer({ question: y, province: "3100", food: yFood, year });
-  const leftByCode = new Map(left.all.map((p) => [p.code, p]));
-  const rightByCode = new Map(right.all.map((p) => [p.code, p]));
-  const points = Object.keys(provinces)
-    .sort()
-    .map((code) => ({
-      code,
-      province: provinces[code],
-      x: leftByCode.get(code),
-      y: rightByCode.get(code),
-    }));
+  const left = questionSlice(x, x === "food" ? xFood : "rice", year);
+  const right = questionSlice(y, y === "food" ? yFood : "rice", year);
+  const points = provinceCodes.map((code) => ({
+    code,
+    province: provinces[code],
+    x: /** @type {NonNullable<ReturnType<typeof left.byCode.get>>} */ (left.byCode.get(code)),
+    y: /** @type {NonNullable<ReturnType<typeof right.byCode.get>>} */ (right.byCode.get(code)),
+  }));
   const complete = points.filter((p) => p.x.value !== null && p.y.value !== null).length;
   return {
     x,
@@ -231,41 +287,41 @@ export function dossier({ province, year, food = "rice" }) {
   if (!foods.includes(food))
     throw new InputError("Use rice, eggs, chicken, beef or sugar.");
   const items = questions.map((question) => {
-    const available = yearsFor(question);
-    const activeYear = available.includes(year) ? year : available.at(-1);
-    const result = answer({ question, province: code, food, year: activeYear });
-    const prevPoint = result.trend.find((pt) => pt.year === activeYear - 1);
-    const prevValue = prevPoint?.value ?? null;
-    const currentValue = result.selected.value;
+    const available = yearsByQuestion[question];
+    const activeYear = available.includes(year) ? year : /** @type {number} */ (available.at(-1));
+    const qFood = question === "food" ? food : "rice";
+    const { ranking, byCode } = questionSlice(question, qFood, activeYear);
+    const trend = questionTrend(question, code, qFood);
+    const selected = /** @type {NonNullable<ReturnType<typeof byCode.get>>} */ (byCode.get(code));
+    const prevValue = trend.find((pt) => pt.year === activeYear - 1)?.value ?? null;
     const pctChange =
-      currentValue !== null && prevValue !== null && prevValue !== 0
-        ? ((currentValue - prevValue) / prevValue) * 100
+      selected.value !== null && prevValue !== null && prevValue !== 0
+        ? ((selected.value - prevValue) / prevValue) * 100
         : null;
     return {
       question,
       year: activeYear,
-      selected: result.selected,
-      coverage: result.ranking.length,
+      selected,
+      coverage: ranking.length,
       previous: prevValue,
       pctChange,
-      trend: result.trend,
+      trend,
     };
   });
   return { code, province: provinces[code], year, food, items };
 }
 
-export function publicTables() {
+export const publicTables = memo(() => {
   const sourceMap = new Map();
   const addSource = (label, format, sha256, url) => {
     if (!sourceMap.has(sha256)) sourceMap.set(sha256, { source_sha256: sha256, label, format, url });
   };
-
-  const provinceRows = Object.entries(provinces)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([code, name]) => ({ province_code: code, province: name }));
-
+  const provinceRows = provinceCodes.map((code) => ({
+    province_code: code,
+    province: provinces[code],
+  }));
   const foodRows = [];
-  for (const code of Object.keys(provinces).sort()) {
+  for (const code of provinceCodes) {
     for (const year of years) {
       for (const food of foods) {
         const p = point(code, food, year);
@@ -286,15 +342,12 @@ export function publicTables() {
       }
     }
   }
-
   const indicatorRows = [];
   for (const [name, meta] of Object.entries(statistics)) {
-    for (const year of yearsFor(name)) {
-      for (const code of Object.keys(provinces).sort()) {
+    for (const year of yearsByQuestion[name]) {
+      for (const code of provinceCodes) {
         const row = statistic(name, code, year);
-        for (const s of row.sources) {
-          addSource(meta.source, s.format, s.sha256, s.url);
-        }
+        for (const s of row.sources) addSource(meta.source, s.format, s.sha256, s.url);
         indicatorRows.push({
           province_code: code,
           province: row.province,
@@ -308,11 +361,10 @@ export function publicTables() {
       }
     }
   }
-
   return {
     provinces: provinceRows,
     food_purchasing_power: foodRows,
     province_indicators: indicatorRows,
     sources: [...sourceMap.values()].sort((a, b) => a.source_sha256.localeCompare(b.source_sha256)),
   };
-}
+});
