@@ -12,7 +12,8 @@
     "fix": "ultracite fix"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "^6.0.2",
+    "@fontsource-variable/figtree": "^6.0.1",
+    "@fontsource-variable/manrope": "^6.0.0",
     "@tailwindcss/vite": "^4",
     "@ui-sdk/core": "^0.1.0-beta.26",
     "@ui-sdk/react": "^0.1.0-beta.26",

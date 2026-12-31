@@ -135,7 +135,7 @@ const Header = ({
   <header className="flex items-center justify-between py-3">
     <a
       href="/"
-      className="flex items-center gap-2 text-lg font-semibold tracking-tight"
+      className="font-heading flex items-center gap-2 text-lg font-semibold tracking-tight"
     >
       <img src="/mark.svg" alt="" width="24" height="24" />
       Almanak
