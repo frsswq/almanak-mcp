@@ -1,11 +1,13 @@
-import { ArrowUpRight, Play } from "lucide-react";
+import { ArrowUpRight, CircleAlert, Play } from "lucide-react";
 import { useState } from "react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 import { statistics } from "../../model.mjs";
 import { CopyButton } from "./copy-button";
-import { Picker } from "./picker";
+import { Picker, SearchPicker } from "./picker";
 import type { Client, Filters, Question, Statistic, Tool } from "./questions";
 import {
   clients,
@@ -123,19 +125,24 @@ const Connect = ({
       </a>
     </div>
     <div className="flex flex-col gap-3">
-      <fieldset className="flex flex-wrap gap-1.5" aria-label="AI assistant">
+      <ToggleGroup
+        aria-label="AI assistant"
+        className="w-full flex-wrap"
+        deselectable={false}
+        size="sm"
+        value={[client]}
+        onValueChange={([next]) => {
+          if (next) {
+            change({ client: next as Client });
+          }
+        }}
+      >
         {clients.map((id) => (
-          <Button
-            key={id}
-            size="sm"
-            variant={client === id ? "secondary" : "ghost"}
-            aria-pressed={client === id}
-            onClick={() => change({ client: id })}
-          >
+          <ToggleGroupItem key={id} value={id}>
             {setup[id].label}
-          </Button>
+          </ToggleGroupItem>
         ))}
-      </fieldset>
+      </ToggleGroup>
       <div className="copy-block">
         <pre>
           <code>{setup[client].text}</code>
@@ -207,7 +214,7 @@ const ToolPickers = ({
         />
       )}
       {needsProvince && (
-        <Picker
+        <SearchPicker
           label="Province"
           value={province}
           items={provinceOptions}
@@ -287,24 +294,16 @@ export const McpView = ({
         <div className="flex flex-col gap-2">
           <div className="flex min-h-7 items-center justify-between gap-2">
             {response?.text ? (
-              <fieldset className="flex gap-1.5" aria-label="Message">
-                <Button
-                  size="sm"
-                  variant={showRequest ? "ghost" : "secondary"}
-                  aria-pressed={!showRequest}
-                  onClick={() => setShowRequest(false)}
-                >
-                  Response
-                </Button>
-                <Button
-                  size="sm"
-                  variant={showRequest ? "secondary" : "ghost"}
-                  aria-pressed={showRequest}
-                  onClick={() => setShowRequest(true)}
-                >
-                  Request
-                </Button>
-              </fieldset>
+              <ToggleGroup
+                aria-label="Message"
+                deselectable={false}
+                size="sm"
+                value={[showRequest ? "request" : "response"]}
+                onValueChange={([next]) => setShowRequest(next === "request")}
+              >
+                <ToggleGroupItem value="response">Response</ToggleGroupItem>
+                <ToggleGroupItem value="request">Request</ToggleGroupItem>
+              </ToggleGroup>
             ) : (
               <h3 className="text-sm font-medium">Request</h3>
             )}
@@ -316,9 +315,10 @@ export const McpView = ({
             />
           </div>
           {response?.error && (
-            <p role="alert" className="text-destructive text-sm">
-              {response.error}
-            </p>
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertDescription>{response.error}</AlertDescription>
+            </Alert>
           )}
           <pre className="code-block">
             <code>{shown}</code>

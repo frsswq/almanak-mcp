@@ -1,7 +1,14 @@
-import { ChevronDown, ChevronRight, Download, Play } from "lucide-react";
+import { ChevronRight, CircleAlert, Download, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { Textarea } from "@/components/ui/textarea";
 
 import { exportSqlResult } from "../../export.mjs";
 import { publicTables } from "../../model.mjs";
@@ -238,7 +245,6 @@ const SqlView = ({
   );
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SqlResult | null>(null);
-  const [showSchema, setShowSchema] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const dbRef = useRef<SqliteDb | null>(null);
 
@@ -327,68 +333,69 @@ const SqlView = ({
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <fieldset
-          className="flex flex-wrap gap-1.5"
-          aria-label="Starter queries"
-        >
-          {presets.map((preset) => (
-            <Button
-              key={preset.id}
-              size="sm"
-              variant={sql === preset.sql ? "secondary" : "ghost"}
-              aria-pressed={sql === preset.sql}
-              onClick={() => {
-                setSql(preset.sql);
-                execute(preset.sql);
-              }}
-            >
-              {preset.label}
-            </Button>
-          ))}
-        </fieldset>
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-expanded={showSchema}
-          onClick={() => setShowSchema((open) => !open)}
-        >
-          {showSchema ? (
-            <ChevronDown data-icon="inline-start" />
-          ) : (
-            <ChevronRight data-icon="inline-start" />
-          )}
-          Tables and columns
-        </Button>
+      <Collapsible>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <fieldset
+            className="flex flex-wrap gap-1.5"
+            aria-label="Starter queries"
+          >
+            {presets.map((preset) => (
+              <Button
+                key={preset.id}
+                size="sm"
+                variant={sql === preset.sql ? "secondary" : "ghost"}
+                aria-pressed={sql === preset.sql}
+                onClick={() => {
+                  setSql(preset.sql);
+                  execute(preset.sql);
+                }}
+              >
+                {preset.label}
+              </Button>
+            ))}
+          </fieldset>
+          <CollapsibleTrigger render={<Button size="sm" variant="ghost" />}>
+            <ChevronRight
+              data-icon="inline-start"
+              className="group-aria-expanded/button:rotate-90"
+            />
+            Tables and columns
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent className="mt-3">
+          <ul className="bg-muted text-muted-foreground flex flex-col gap-1 rounded-lg p-3 font-mono text-xs">
+            {schemaSummary.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </CollapsibleContent>
+      </Collapsible>
+
+      <div className="font-mono">
+        <Textarea
+          aria-label="SQL query"
+          className="min-h-48"
+          spellCheck={false}
+          value={sql}
+          onChange={(event) => setSql(event.target.value)}
+          onKeyDown={(event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+              event.preventDefault();
+              execute(sql);
+            }
+          }}
+        />
       </div>
-
-      {showSchema && (
-        <ul className="bg-muted text-muted-foreground flex flex-col gap-1 rounded-lg p-3 font-mono text-xs">
-          {schemaSummary.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
-
-      <textarea
-        aria-label="SQL query"
-        className="sql-editor"
-        rows={8}
-        spellCheck={false}
-        value={sql}
-        onChange={(event) => setSql(event.target.value)}
-        onKeyDown={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-            event.preventDefault();
-            execute(sql);
-          }
-        }}
-      />
 
       {status === "loading" && (
         <p className="text-muted-foreground text-sm">Loading the database...</p>
       )}
-      {error && <p className="text-destructive text-sm">{error}</p>}
+      {error && (
+        <Alert variant="destructive">
+          <CircleAlert />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
 
       {result && (
         <section className="flex flex-col gap-3" aria-label="Query results">

@@ -4,7 +4,7 @@ import { exportComparison, exportDossier } from "../../export.mjs";
 import { commonYears, compare, dossier } from "../../model.mjs";
 import { CopyButton } from "./copy-button";
 import { ExportDialog } from "./export-dialog";
-import { Picker } from "./picker";
+import { Picker, SearchPicker } from "./picker";
 import type { Filters, Question, Source } from "./questions";
 import {
   cardUrl,
@@ -72,13 +72,13 @@ const ProvinceTable = ({
     <section className="flex flex-col gap-4" aria-label="All statistics">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="workbench-controls w-full md:w-lg">
-          <Picker
+          <SearchPicker
             label="Province"
             value={province}
             items={provinceOptions}
             change={(value) => change({ province: value })}
           />
-          <Picker
+          <SearchPicker
             label="Compare with"
             value={compareProvince}
             items={compareProvinceOptions}

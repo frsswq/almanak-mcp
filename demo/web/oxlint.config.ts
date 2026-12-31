@@ -20,6 +20,19 @@ export default defineConfig({
         "jsx-a11y/prefer-tag-over-role": "off",
       },
     },
+    // Clicks on the addon only move focus to the input beside it.
+    {
+      files: ["src/components/ui/input-group.tsx"],
+      rules: {
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/no-noninteractive-element-interactions": "off",
+        "jsx-a11y/prefer-tag-over-role": "off",
+      },
+    },
+    {
+      files: ["src/components/ui/toggle-group.tsx"],
+      rules: { "react/jsx-no-constructed-context-values": "off" },
+    },
     // The registry checks the numeric array length with loose equality.
     { files: ["src/components/ui/field.tsx"], rules: { eqeqeq: "off" } },
   ],

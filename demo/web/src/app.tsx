@@ -10,12 +10,17 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 import { exportQuestion } from "../../export.mjs";
 import { answer, yearsFor } from "../../model.mjs";
 import { CopyButton } from "./copy-button";
 import { ExportDialog } from "./export-dialog";
-import { Picker } from "./picker";
+import { Picker, SearchPicker } from "./picker";
 import { ProvinceMap } from "./province-map";
 import type { Filters, Question, Result, Source } from "./questions";
 import {
@@ -68,45 +73,54 @@ const Header = ({
       Almanak
     </a>
     <div className="flex items-center sm:gap-1">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="max-[22rem]:hidden"
-        render={
-          <a
-            href="https://www.linkedin.com/in/farissaifuddinwafiq"
-            title="LinkedIn profile"
-            aria-label="LinkedIn profile"
+      <Tooltip type="label">
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="max-[22rem]:hidden"
+              render={
+                <a
+                  href="https://www.linkedin.com/in/farissaifuddinwafiq"
+                  aria-label="LinkedIn profile"
+                />
+              }
+            />
+          }
+        >
+          <img
+            src="/linkedin-mark.svg"
+            width="22"
+            height="22"
+            alt=""
+            className="size-5.5"
           />
-        }
-      >
-        <img
-          src="/linkedin-mark.svg"
-          width="22"
-          height="22"
-          alt=""
-          className="size-5.5"
-        />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        render={
-          <a
-            href={repository}
-            title="View source on GitHub"
-            aria-label="View source on GitHub"
+        </TooltipTrigger>
+        <TooltipContent>LinkedIn profile</TooltipContent>
+      </Tooltip>
+      <Tooltip type="label">
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              render={
+                <a href={repository} aria-label="View source on GitHub" />
+              }
+            />
+          }
+        >
+          <img
+            src="/github-mark.svg"
+            width="24"
+            height="24"
+            alt=""
+            className="size-6"
           />
-        }
-      >
-        <img
-          src="/github-mark.svg"
-          width="24"
-          height="24"
-          className="size-6"
-          alt=""
-        />
-      </Button>
+        </TooltipTrigger>
+        <TooltipContent>View source on GitHub</TooltipContent>
+      </Tooltip>
       <Button
         className="ml-2 sm:ml-1"
         variant={mode === "mcp" || mode === "sql" ? "secondary" : "default"}
@@ -420,7 +434,7 @@ export const App = () => {
                     change={(food) => change({ food })}
                   />
                 )}
-                <Picker
+                <SearchPicker
                   label="Province"
                   hideLabel
                   items={provinceOptions}
