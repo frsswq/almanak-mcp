@@ -181,10 +181,14 @@ def create_server(vault: Vault, export_dir: Path | None = None) -> MCPServer:
             "truncated": result.height > MAX_EXPORT,
         }
 
+    default_pages = "documents.pages"
+    if "documents__pages" not in tables and "idx_filings__doc_pages" in tables:
+        default_pages = "idx_filings.doc_pages"
+
     @server.tool(annotations=READ)
     def search_docs(
         query: str,
-        table: str = "documents.pages",
+        table: str = default_pages,
         ticker: str | None = None,
         year: int | None = None,
         doc_type: str | None = None,

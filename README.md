@@ -6,18 +6,54 @@ Ask your AI assistant questions about local Parquet files.
 Almanak connects Pi, Codex, Claude Code, Antigravity, Grok Build, and other MCP clients to DuckDB.
 Your assistant can inspect tables, run read-only SQL, search document pages, trace sources, and export results.
 
-## Try it with three orders
+## Get started
 
 You need [uv](https://docs.astral.sh/uv/) and an MCP client.
-The demo uses [fictional orders](examples/orders.csv) and needs no data account.
 
 ```sh
 git clone https://github.com/frsswq/almanak-mcp.git
 cd almanak-mcp
+```
+
+Choose the [Indonesian data](#use-the-indonesian-data), the [demo](#try-it-with-three-orders), or [your own files](#connect-your-data).
+Replace `codex` in the examples with `pi`, `claude`, `antigravity`, `grok`, `gemini`, or `opencode` for another client.
+
+## Use the Indonesian data
+
+Your Hugging Face account needs read access to [frsswq/almanak-curated](https://huggingface.co/datasets/frsswq/almanak-curated).
+The package includes the [table catalog](src/almanak/indonesia.yaml).
+The tables require a separate download.
+
+```sh
+uv run almanak mcp-setup
+uv run almanak mcp-config codex --apply
+```
+
+Setup uses your existing Hugging Face login or prompts you to sign in.
+For unattended setup, supply a read token through `HF_TOKEN`.
+The command downloads the catalog tables to `~/.local/share/almanak-mcp/` and checks each file against its SHA-256 hash.
+It tests the tables before it switches to the new version.
+The client reads the local copy without a token.
+
+Restart the client and ask it a question.
+
+> Use Almanak to find provincial minimum wage tables for Indonesia.
+> Which years do they cover?
+
+Run `uv run almanak mcp-setup` again to update the data, then restart the client.
+You do not need to register the server again.
+For the Indonesian data, `search_docs` searches IDX filings by default.
+After setup, `mcp-config` selects the Indonesian data by default.
+Use `--catalog` or `--demo` to select a different source.
+
+## Try it with three orders
+
+The demo uses [fictional orders](examples/orders.csv) and needs no data account.
+
+```sh
 uv run almanak --demo mcp-config codex --apply
 ```
 
-Replace `codex` with `pi`, `claude`, `antigravity`, `grok`, `gemini`, or `opencode` for another client.
 Restart the client and ask it the following question.
 
 > Use almanak-demo to find the orders table.
@@ -55,6 +91,7 @@ Keep the Python environment and catalog in place.
 ### Clients with JSON settings
 
 Run one of these commands and merge the printed entry into your existing settings.
+After setup, omit `--demo` to use the Indonesian data.
 For your own data, replace `--demo` with `--catalog /path/to/catalog.yaml`.
 
 | Client | Print settings | Destination |
@@ -135,7 +172,6 @@ Only use trusted catalogs and SQL.
 
 ### Remote files
 
-Install with `pip install '.[hf]'`.
 Add the following section at the top level of your catalog.
 
 ```yaml

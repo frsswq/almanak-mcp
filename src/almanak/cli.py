@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from almanak.catalog import load_catalog
+from almanak.setup_data import active_data, active_file, run_setup
 
 MCP_ADD_COMMANDS = {
     "pi": ["pi", "mcp", "add", "{name}", "--"],
@@ -30,6 +31,8 @@ def cmd_mcp_config(args: argparse.Namespace) -> int:
     server_args = ["-P", "-m", "almanak.cli"]
     if args.demo:
         server_args.append("--demo")
+    elif args.indonesia:
+        server_args.append("--indonesia")
     else:
         server_args.extend(["--catalog", str(args.catalog)])
     if args.curated_dir:
@@ -71,11 +74,11 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument(
         "--demo", action="store_true", help="Use the three fictional sample orders."
     )
-    source.add_argument(
-        "--catalog", type=Path, default=Path("catalog.yaml"), help="Path to a trusted YAML catalog."
-    )
+    source.add_argument("--indonesia", action="store_true", help="Use the download from mcp-setup.")
+    source.add_argument("--catalog", type=Path, help="Path to a trusted YAML catalog.")
     parser.add_argument("--curated-dir", type=Path, help="Directory with local Parquet files.")
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("mcp-setup", help="Download or update the private Indonesian tables.")
     sub.add_parser("mcp", help="Run the local MCP server over stdio.")
     p_config = sub.add_parser("mcp-config", help="Print MCP client settings or register Almanak.")
     p_config.add_argument(
@@ -90,13 +93,21 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     args = parser.parse_args(argv)
-    if args.demo and args.curated_dir:
-        parser.error("--demo cannot use --curated-dir")
-    args.catalog = args.catalog.expanduser().resolve()
+    if args.command == "mcp-setup":
+        if args.demo or args.indonesia or args.catalog or args.curated_dir:
+            parser.error("mcp-setup uses the bundled Indonesian catalog. Omit data source options.")
+        return run_setup()
+    if (args.demo or args.indonesia) and args.curated_dir:
+        parser.error("--curated-dir cannot be used with --demo or --indonesia")
+    if not (args.demo or args.catalog or args.curated_dir) and active_file().is_file():
+        args.indonesia = True
+    args.catalog = (args.catalog or Path("catalog.yaml")).expanduser().resolve()
     if args.curated_dir:
         args.curated_dir = args.curated_dir.expanduser().resolve()
     if args.command == "mcp-config":
-        if args.apply and not args.demo and not args.catalog.is_file():
+        if args.apply and args.indonesia and not active_file().is_file():
+            parser.error("Run 'almanak mcp-setup' first.")
+        if args.apply and not (args.demo or args.indonesia) and not args.catalog.is_file():
             parser.error(f"No catalog at {args.catalog}. Use --demo to try the sample.")
         return cmd_mcp_config(args)
 
@@ -115,6 +126,8 @@ def main(argv: list[str] | None = None) -> int:
                 orders = pl.read_csv(root / "examples/orders.csv")
                 orders.write_parquet(Path(folder) / "orders.parquet")
                 run_server(load_catalog(root / "catalog.yaml"), Path(folder))
+        elif args.indonesia:
+            run_server(*active_data())
         else:
             catalog = load_catalog(args.catalog)
             run_server(catalog, args.curated_dir or catalog.default_curated_dir)
