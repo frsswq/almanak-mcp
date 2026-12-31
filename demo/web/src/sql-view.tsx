@@ -1,4 +1,4 @@
-import { ChevronRight, CircleAlert, Download, Play } from "lucide-react";
+import { ChevronRight, CircleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -18,6 +18,7 @@ import { defaultSql, downloadBundle } from "./questions";
 type CellValue = string | number | null;
 
 interface SqlResult {
+  sql: string;
   columns: string[];
   rows: CellValue[][];
 }
@@ -41,7 +42,7 @@ const presets: { id: string; label: string; sql: string }[] = [
   { id: "overview", label: "2025 overview", sql: defaultSql },
   {
     id: "fiscal-economy",
-    label: "Fiscal & poverty",
+    label: "Local revenue and poverty",
     sql: `SELECT p.province,
        round(g.value / 1e6, 1) AS grdp_per_capita_m,
        round(tc.value / 1e6, 2) AS transfers_per_capita_m,
@@ -91,7 +92,7 @@ const schemaSummary = [
   "food_purchasing_power(province_code, province, year, food, kg, monthly_wage_idr, mean_price_idr_per_kg, price_days, wage_source_sha256, price_source_sha256)",
   "province_indicators(province_code, province, year, indicator, value, unit, note, source_sha256)",
   "sources(source_sha256, label, format, url)",
-  `Views (${indicatorViews.length}): ${indicatorViews.map((item) => item.view).join(", ")}`,
+  `Views: ${indicatorViews.map((item) => item.view).join(", ")}`,
 ];
 
 let dbPromise: Promise<SqliteDb> | null = null;
@@ -218,10 +219,7 @@ const runQueryOnDb = (db: SqliteDb, query: string): SqlResult => {
     returnValue: "resultRows",
     columnNames,
   }) as CellValue[][];
-  return {
-    columns: columnNames,
-    rows,
-  };
+  return { sql: query, columns: columnNames, rows };
 };
 
 const renderCell = (cell: CellValue) => {
@@ -307,16 +305,13 @@ const SqlView = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [dbRef, startQuery]);
 
   const handleExport = (format: "csv" | "json") => {
     if (!result) {
       return;
     }
-    downloadBundle(
-      exportSqlResult({ sql, columns: result.columns, rows: result.rows }),
-      format
-    );
+    downloadBundle(exportSqlResult(result), format);
   };
 
   let visibleRows: CellValue[][] = [];
@@ -326,13 +321,7 @@ const SqlView = ({
 
   return (
     <div className="workbench-stack">
-      <div className="workbench-head">
-        <h1>Query the data with SQLite</h1>
-        <Button onClick={() => execute(sql)} disabled={status !== "ready"}>
-          <Play data-icon="inline-start" />
-          Run query
-        </Button>
-      </div>
+      <h1>Query the data with SQLite</h1>
 
       <Collapsible>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -388,9 +377,26 @@ const SqlView = ({
         />
       </div>
 
-      {status === "loading" && (
-        <p className="text-muted-foreground text-sm">Loading the database...</p>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={() => execute(sql)} disabled={status !== "ready"}>
+          Run query
+        </Button>
+        <p className="text-muted-foreground mr-auto ml-1 text-sm">
+          {status === "loading" && "Loading data"}
+          {result &&
+            `${result.rows.length} ${result.rows.length === 1 ? "row" : "rows"}`}
+        </p>
+        {result && (
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => handleExport("csv")}>
+              Download CSV
+            </Button>
+            <Button variant="outline" onClick={() => handleExport("json")}>
+              Download JSON
+            </Button>
+          </div>
+        )}
+      </div>
       {error && (
         <Alert variant="destructive">
           <CircleAlert />
@@ -400,30 +406,6 @@ const SqlView = ({
 
       {result && (
         <section className="flex flex-col gap-3" aria-label="Query results">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-muted-foreground text-xs">
-              {result.rows.length} {result.rows.length === 1 ? "row" : "rows"}
-            </p>
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => handleExport("csv")}
-              >
-                <Download data-icon="inline-start" />
-                Download CSV
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => handleExport("json")}
-              >
-                <Download data-icon="inline-start" />
-                Download JSON
-              </Button>
-            </div>
-          </div>
-
           <div className="data-table-wrap">
             <table className="data-table">
               <thead>
@@ -439,10 +421,7 @@ const SqlView = ({
                 {visibleRows.map((row, rIdx) => (
                   <tr key={rIdx}>
                     {row.map((cell, cIdx) => (
-                      <td
-                        key={`${rIdx}-${cIdx}`}
-                        className="font-mono text-xs tabular-nums"
-                      >
+                      <td key={`${rIdx}-${cIdx}`} className="tabular-nums">
                         {renderCell(cell)}
                       </td>
                     ))}

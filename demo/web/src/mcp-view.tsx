@@ -1,4 +1,4 @@
-import { ArrowUpRight, CircleAlert, Play } from "lucide-react";
+import { ArrowUpRight, CircleAlert } from "lucide-react";
 import { useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -256,7 +256,7 @@ export const McpView = ({
   const request = JSON.stringify(payload, null, 2);
   // A response belongs only to the request that produced it.
   const response = result?.request === request ? result : null;
-  const shown = response?.text && !showRequest ? response.text : request;
+  const shown = showRequest ? request : response?.text;
 
   const place =
     provinceOptions.find((item) => item.value === province)?.label ?? province;
@@ -279,18 +279,21 @@ export const McpView = ({
       />
 
       <section className="flex flex-col gap-4">
-        <div className="workbench-head">
-          <h2 className="text-lg font-bold">Test the server</h2>
-          <Button onClick={runTool} disabled={running}>
-            <Play data-icon="inline-start" />
-            Run tool
-          </Button>
-        </div>
+        <h2 className="text-lg font-bold">Test the server</h2>
         <ToolPickers filters={filters} change={change} />
+        <Button className="w-fit" onClick={runTool} disabled={running}>
+          Run tool
+        </Button>
 
-        <div className="flex flex-col gap-2">
-          <div className="flex min-h-7 items-center justify-between gap-2">
-            {response?.text ? (
+        {response?.error && (
+          <Alert variant="destructive">
+            <CircleAlert />
+            <AlertDescription>{response.error}</AlertDescription>
+          </Alert>
+        )}
+        {response?.text && shown && (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
               <ToggleGroup
                 aria-label="Message"
                 deselectable={false}
@@ -301,26 +304,18 @@ export const McpView = ({
                 <ToggleGroupItem value="response">Response</ToggleGroupItem>
                 <ToggleGroupItem value="request">Request</ToggleGroupItem>
               </ToggleGroup>
-            ) : (
-              <h3 className="text-sm font-medium">Request</h3>
-            )}
-            <CopyButton
-              key={shown}
-              text={shown}
-              label={shown === request ? "Copy request" : "Copy response"}
-              size="icon-sm"
-            />
+              <CopyButton
+                key={shown}
+                text={shown}
+                label={showRequest ? "Copy request" : "Copy response"}
+                size="icon-sm"
+              />
+            </div>
+            <pre className="code-block">
+              <code>{shown}</code>
+            </pre>
           </div>
-          {response?.error && (
-            <Alert variant="destructive">
-              <CircleAlert />
-              <AlertDescription>{response.error}</AlertDescription>
-            </Alert>
-          )}
-          <pre className="code-block">
-            <code>{shown}</code>
-          </pre>
-        </div>
+        )}
       </section>
     </div>
   );

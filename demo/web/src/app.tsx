@@ -24,7 +24,6 @@ import { Picker, QuestionTabPicker, SearchPicker } from "./picker";
 import { ProvinceMap } from "./province-map";
 import type { Filters, Question, Result, Source } from "./questions";
 import {
-  allQuestions,
   cardUrl,
   foodOptions,
   initialFilters,
@@ -187,34 +186,40 @@ const Trend = ({
   const { selected, trend } = data;
   const { format } = views[question];
   const max = Math.max(...trend.map((point) => point.value ?? 0), 1e-9);
+  const points = trend.map(({ year, value }) => ({
+    year,
+    value,
+    text: value === null ? "No data" : format(value),
+    amount: value === null ? "No data" : format(value).replace("Rp ", ""),
+  }));
+  // Amounts share one row, so long ones collide on a phone before the bars do.
+  const longest = Math.max(...points.map((point) => point.amount.length));
   return (
     <section
       className="plot"
       aria-label={`${selected.province} by year`}
       data-dense={trend.length > 8}
+      data-long={trend.length * longest > 48}
     >
-      {trend.map(({ year, value }) => {
-        const text = value === null ? "No data" : format(value);
-        return (
-          <button
-            type="button"
-            key={year}
-            aria-label={`${year}, ${text}`}
-            aria-pressed={year === selected.year}
-            onClick={() => change({ year })}
-          >
-            <span className="amount">{text.replace("Rp ", "")}</span>
-            <span
-              className="bar"
-              style={{ "--length": `${(value ?? 0) / max}` }}
-            />
-            <span>
-              <span className="century">20</span>
-              {year % 100}
-            </span>
-          </button>
-        );
-      })}
+      {points.map(({ year, value, text, amount }) => (
+        <button
+          type="button"
+          key={year}
+          aria-label={`${year}, ${text}`}
+          aria-pressed={year === selected.year}
+          onClick={() => change({ year })}
+        >
+          <span className="amount">{amount}</span>
+          <span
+            className="bar"
+            style={{ "--length": `${(value ?? 0) / max}` }}
+          />
+          <span>
+            <span className="century">20</span>
+            {year % 100}
+          </span>
+        </button>
+      ))}
     </section>
   );
 };
@@ -429,9 +434,7 @@ export const App = () => {
             value={question}
             active={mode === "map" && isCustomQuestion}
             triggerLabel={
-              isCustomQuestion
-                ? views[question].tab
-                : `All ${allQuestions.length}`
+              isCustomQuestion ? views[question].tab : "All questions"
             }
             groups={questionGroups}
             change={(next) => change({ mode: "map", question: next })}

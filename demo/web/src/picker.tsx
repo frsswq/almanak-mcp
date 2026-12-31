@@ -256,7 +256,7 @@ export const GroupedSearchPicker = ({
           <ComboboxInput
             autoFocus
             aria-label={`Search ${label.toLowerCase()}`}
-            placeholder="Search questions"
+            placeholder="Search"
             showTrigger={false}
           />
           {visibleGroups.length === 0 && (

@@ -391,7 +391,6 @@ dd {
 }
 .data-table-wrap {
   overflow-x: auto;
-  border-top: 1px solid var(--border);
   scrollbar-width: thin;
 }
 .data-table {
@@ -414,8 +413,19 @@ dd {
   white-space: nowrap;
   border-bottom: 1px solid var(--border);
 }
+.data-table tbody tr:last-child td,
+.data-table tr:has(+ .group-row) td {
+  border-bottom: 0;
+}
 .link-row {
   cursor: pointer;
+}
+.statistic {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+  font-weight: 500;
+  text-align: left;
 }
 .group-row th {
   padding-top: 1.25rem;
@@ -423,7 +433,7 @@ dd {
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--foreground);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 0;
 }
 .copy-block {
   display: flex;
@@ -460,13 +470,17 @@ dd {
   .tab-group {
     display: contents;
   }
-  .plot[data-dense="true"] {
+  .statistic {
+    width: 9.5rem;
+    white-space: normal;
+  }
+  .plot:is([data-dense="true"], [data-long="true"]) {
     height: 7.5rem;
   }
-  .plot[data-dense="true"] .amount {
+  .plot:is([data-dense="true"], [data-long="true"]) .amount {
     display: none;
   }
-  .plot[data-dense="true"] .bar {
+  .plot:is([data-dense="true"], [data-long="true"]) .bar {
     height: max(1px, calc((100% - 1.5rem) * var(--length)));
   }
 }

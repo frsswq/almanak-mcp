@@ -1,10 +1,10 @@
 {
   "groups": [
-    { "id": "economy", "label": "Economy & Trade" },
-    { "id": "labor", "label": "Labor & Living" },
-    { "id": "finance", "label": "Public Finance" },
-    { "id": "people", "label": "Health & Education" },
-    { "id": "land", "label": "Housing, Land & Food" }
+    { "id": "economy", "label": "Economy and trade" },
+    { "id": "labor", "label": "Labor and living" },
+    { "id": "finance", "label": "Public finance" },
+    { "id": "people", "label": "Health and education" },
+    { "id": "land", "label": "Housing, land, and food" }
   ],
   "questions": [
     {

@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronRight, CircleAlert, Link2 } from "lucide-react";
+import { ChevronRight, CircleAlert, Link2 } from "lucide-react";
 import { Fragment } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -39,7 +39,6 @@ const Figure = ({ row }: { row: Row }) => {
   if (value === null) {
     return <span className="text-muted-foreground">No data</span>;
   }
-  const percent = row.pctChange === null ? null : Math.round(row.pctChange);
   return (
     <>
       <span className="font-medium">
@@ -47,12 +46,14 @@ const Figure = ({ row }: { row: Row }) => {
       </span>
       <span className="text-muted-foreground ml-2 text-xs max-md:hidden">
         #{rank} of {row.coverage}
-        {percent !== null &&
-          `, ${percent > 0 ? "+" : ""}${percent}% from ${row.year - 1}`}
       </span>
     </>
   );
 };
+
+/** The values already show these units. */
+const withoutUnit = (label: string) =>
+  label.replace(/ \((?:IDR|USD|%)\)$/u, "");
 
 const publishers = (sources: Source[]) => [
   ...new Map(sources.map((item) => [sourceName(item), item])).values(),
@@ -145,15 +146,12 @@ const ProvinceTable = ({
                       }
                     >
                       <td>
-                        <button
-                          type="button"
-                          className="inline-flex items-center gap-1 font-medium"
-                        >
-                          {views[question].measure(food)}
+                        <button type="button" className="statistic">
+                          {withoutUnit(views[question].measure(food))}
                           {row.year !== year && `, ${row.year}`}
                           <ChevronRight
                             aria-hidden="true"
-                            className="text-muted-foreground size-4"
+                            className="text-muted-foreground size-4 shrink-0"
                           />
                         </button>
                       </td>
@@ -177,10 +175,6 @@ const ProvinceTable = ({
                               title={`${item.format} file`}
                             >
                               {sourceName(item)}
-                              <ArrowUpRight
-                                aria-hidden="true"
-                                className="size-3.5"
-                              />
                             </a>
                           ))}
                         </div>
