@@ -242,13 +242,26 @@ test("Worker rewrites OpenGraph tags per URL and renders dynamic SVG cards", asy
   const sampleHtml = `<!doctype html><html><head><title>Base</title><meta name="description" content="Base desc" /><meta property="og:title" content="Base" /><meta property="og:description" content="Base desc" /><meta property="og:url" content="https://almanak.farissaifuddin.com/" /></head><body></body></html>`;
   const envWithAssets = {
     ...allowed,
-    ASSETS: { fetch: async () => new Response(sampleHtml, { headers: { "Content-Type": "text/html" } }) },
+    ASSETS: {
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        if (new URL(request.url).pathname === "/index.html")
+          return new Response(null, { status: 307, headers: { Location: "/" } });
+        if (request.headers.has("If-None-Match")) return new Response(null, { status: 304 });
+        return new Response(sampleHtml, { headers: { "Content-Type": "text/html", ETag: '"a"' } });
+      },
+    },
   };
   const page = await send("/?question=investment&province=7200&year=2025", {}, envWithAssets);
   assert.equal(page.status, 200);
   const html = await page.text();
   assert.match(html, /Sulawesi Tengah: \$7\.4B \(2025\) - Almanak/);
   assert.match(html, /Rank #2 of 34 provinces in 2025/);
+
+  const again = await send("/", { headers: { "If-None-Match": '"a"' } }, envWithAssets);
+  assert.equal(again.status, 200);
+  assert.equal(again.headers.get("etag"), null);
+  assert.match(await again.text(), /Explore Indonesia by province/);
 
   const cmpPage = await send("/?view=compare&x=investment&y=transfers&year=2025", {}, envWithAssets);
   const cmpHtml = await cmpPage.text();

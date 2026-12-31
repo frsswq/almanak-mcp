@@ -244,9 +244,13 @@ export default {
     }
     if (url.pathname === "/" && env?.ASSETS) {
       if (request.method !== "GET" && request.method !== "HEAD") return rejectMethod("GET, HEAD");
-      const asset = await env.ASSETS.fetch(new Request(new URL("/index.html", url), request));
+      // Cloudflare redirects /index.html to /. Leave out the request headers, because
+      // a 304 reply has no page to rewrite.
+      const asset = await env.ASSETS.fetch(new URL("/", url));
       const html = rewriteHtml(await asset.text(), describePage(url));
       const headers = new Headers(asset.headers);
+      headers.delete("ETag");
+      headers.delete("Content-Length");
       headers.set("Content-Type", "text/html; charset=utf-8");
       headers.set("Cache-Control", "public, max-age=300");
       return new Response(request.method === "HEAD" ? null : html, {
