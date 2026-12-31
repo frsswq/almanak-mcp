@@ -1,8 +1,9 @@
 # How the Almanak demo works
 
 [Open the map](https://almanak.farissaifuddin.com/) and select a question, a province, and a year.
-The map covers 34 provinces and six statistics.
-Use the **Compare** tab to plot two statistics and see all six for one or two provinces.
+The map covers 34 provinces and 25 research questions across 14 official domains.
+Use the six featured tabs or select **All 25** to search questions by theme.
+Use the **Compare** tab to plot two statistics and see all 25 for one or two provinces.
 Use the **SQL** tab to run read-only SQLite queries on the public tables in your browser.
 The page adds a query to the link when you run it, if the query has 4,000 characters or fewer.
 If you open a link with a custom query, select **Run query** to run it.
@@ -67,7 +68,7 @@ No account or API token is required.
 | `province_statistic` | `statistic`, `province`, `year` | Selected value, rank, source, and annual values |
 | `rank_by_statistic` | `statistic`, `year` | All provinces with a figure, in order, and the source |
 
-`statistic` is `investment`, `fires`, `layoffs`, `housing`, or `transfers`.
+`statistic` is any of the 24 provincial indicator IDs listed by `list_provinces` (for example `investment`, `gdp_per_capita`, `fiscal_independence`, `transfers_per_capita`, `layoffs_per_employer`, or `hospitals_per_100k`).
 For example, call `province_statistic` with `{"statistic":"investment","province":"Sulawesi Tengah","year":2025}`.
 Use a province name or the four-digit code from `list_provinces`.
 The MCP endpoint and the JSON API share a limit of 60 requests per minute per IP address.
@@ -75,9 +76,10 @@ If the server returns HTTP 429, wait a minute before trying again.
 
 ## Inspect the code
 
-[The snapshot builder](../demo/snapshot.py) writes two public files.
+[The question registry](../demo/registry.json) defines every question, group, unit, formatter, SQL view, and DuckDB extraction query in one file.
+[The snapshot builder](../demo/snapshot.py) reads this registry and writes two public files.
 [One file](../demo/snapshot.json) has the wages and prices.
-[The other file](../demo/indicators.json) has the annual province totals for the other five statistics.
+[The other file](../demo/indicators.json) has the annual province values and deduplicated official sources for all 24 registered indicators.
 Both files include source links and SHA-256 hashes.
 [The calculation](../demo/model.mjs) runs on these files, while [demo/export.mjs](../demo/export.mjs) builds the CSV and JSON downloads and [demo/meta.mjs](../demo/meta.mjs) generates per-URL OpenGraph tags and `/card.svg` summaries.
 [The Cloudflare Worker](../demo/worker.mjs) serves the website HTML metadata, `/card.svg`, the JSON API, and the MCP tools.

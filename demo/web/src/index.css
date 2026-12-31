@@ -417,6 +417,14 @@ dd {
 .link-row {
   cursor: pointer;
 }
+.group-row th {
+  padding-top: 1.25rem;
+  padding-bottom: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--foreground);
+  border-bottom: 1px solid var(--border);
+}
 .copy-block {
   display: flex;
   gap: 0.5rem;

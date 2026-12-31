@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import worker from "./worker.mjs";
 import indicators from "./indicators.json" with { type: "json" };
 import map from "./map.json" with { type: "json" };
+import registry from "./registry.json" with { type: "json" };
 import {
   answer,
   commonYears,
@@ -12,6 +13,7 @@ import {
   dossier,
   explore,
   foods,
+  groups,
   provinces,
   publicTables,
   questions,
@@ -100,8 +102,25 @@ test("MCP and the browser give the same Jakarta result", async () => {
 
 test("Every question gives consistent ranks, trends and official sources", () => {
   assert.deepEqual(Object.keys(map.provinces).sort(), Object.keys(provinces).sort());
-  const allowedHosts =
-    /^https:\/\/(www\.bi\.go\.id|satudata\.kemnaker\.go\.id|data\.bkpm\.go\.id|opsroom\.sipongidata\.my\.id|opendata\.tapera\.go\.id|djpk\.kemenkeu\.go\.id)\//;
+  const registryHosts = new Set(["www.bi.go.id", "satudata.kemnaker.go.id"]);
+  for (const q of registry.questions) {
+    if (!q.build) continue;
+    for (const h of q.build.hosts ?? []) registryHosts.add(h);
+    for (const h of q.build.numerator?.hosts ?? []) registryHosts.add(h);
+    for (const h of q.build.denominator?.hosts ?? []) registryHosts.add(h);
+  }
+  assert.ok(registryHosts.size >= 14, `Expected >=14 official hosts, got ${registryHosts.size}`);
+  assert.equal(questions.length, registry.questions.length);
+  assert.ok(questions.length >= 20 && questions.length <= 30);
+  const bytes =
+    statSync(new URL("./snapshot.json", import.meta.url)).size +
+    statSync(new URL("./indicators.json", import.meta.url)).size;
+  assert.ok(bytes < 500_000, `Public JSON exceeds 500 KB: ${bytes}`);
+  const sqlViews = new Set(registry.questions.map((q) => q.sqlView));
+  assert.equal(sqlViews.size, registry.questions.length);
+  const groupIds = new Set(groups.map((g) => g.id));
+  for (const q of registry.questions) assert.ok(groupIds.has(q.group));
+
   for (const question of questions)
     for (const year of yearsFor(question)) {
       const { ranking } = answer({ question, province: "3100", year });
@@ -119,7 +138,9 @@ test("Every question gives consistent ranks, trends and official sources", () =>
         assert.ok(selected.sources.length >= 1);
         for (const src of selected.sources) {
           assert.match(src.sha256, /^[a-f0-9]{64}$/);
-          assert.match(src.url, allowedHosts);
+          const parsed = new URL(src.url);
+          assert.equal(parsed.protocol, "https:");
+          assert.ok(registryHosts.has(parsed.hostname), `Unexpected host ${parsed.hostname}`);
         }
       }
     }
@@ -135,7 +156,7 @@ test("National totals match the source tables", () => {
   assert.equal(total("transfers", 2025), 786949090000000);
 });
 
-test("MCP answers all five statistics and reports missing figures", async () => {
+test("MCP answers all registered statistics and reports missing figures", async () => {
   const call = async (name, args) =>
     (await rpc("tools/call", { name, arguments: args })).result;
   const one = await call("province_statistic", {
@@ -162,6 +183,14 @@ test("MCP answers all five statistics and reports missing figures", async () => 
   assert.equal(transfers.structuredContent.selected.sources.length, 4);
   assert.equal(transfers.structuredContent.selected.value, 39846590000000);
 
+  const tpc = await call("province_statistic", {
+    statistic: "transfers_per_capita",
+    province: "9400",
+    year: 2025,
+  });
+  assert.equal(tpc.structuredContent.selected.sources.length, 5);
+  assert.ok(tpc.structuredContent.selected.value > 8_000_000);
+
   const missing = await call("province_statistic", {
     statistic: "layoffs",
     province: "Papua",
@@ -170,8 +199,10 @@ test("MCP answers all five statistics and reports missing figures", async () => 
   assert.equal(missing.structuredContent.selected.value, null);
   assert.ok(missing.structuredContent.selected.note);
   for (const statistic of Object.keys(statistics)) {
-    const { results, coverage } = (await call("rank_by_statistic", { statistic, year: 2024 }))
-      .structuredContent;
+    const latestYear = yearsFor(statistic).at(-1);
+    const { results, coverage } = (
+      await call("rank_by_statistic", { statistic, year: latestYear })
+    ).structuredContent;
     assert.equal(results.length, coverage);
     assert.equal(results[0].rank, 1);
   }
@@ -283,6 +314,10 @@ test("Worker rewrites OpenGraph tags per URL and renders dynamic SVG cards", asy
   const cmpCard = await send("/card.svg?view=compare&x=investment&y=layoffs&province=7200&year=2025");
   assert.equal(cmpCard.status, 200);
   assert.match(await cmpCard.text(), /Sulawesi Tengah/);
+
+  const noOverlapCard = await send("/card.svg?view=compare&x=hospitals_per_100k&y=investment");
+  assert.equal(noOverlapCard.status, 200);
+  assert.match(await noOverlapCard.text(), /No shared year/);
 });
 
 test("A page from an old build reloads when its files are gone, at most three times", () => {

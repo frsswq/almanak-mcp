@@ -1,25 +1,35 @@
-import { answer, commonYears, compare, foods, questions, region, statistics, yearsFor } from "./model.mjs";
+import {
+  answer,
+  commonYears,
+  compare,
+  foods,
+  questionById,
+  questions,
+  region,
+  statistics,
+  yearsFor,
+} from "./model.mjs";
 
 export const oneDecimal = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 1,
   minimumFractionDigits: 1,
 });
+export const twoDecimals = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 2,
+});
 export const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
-
-const labels = {
-  food: "Food purchasing power",
-  investment: "Foreign investment",
-  fires: "Forest & land fires",
-  layoffs: "Recorded layoffs",
-  housing: "Subsidized home loans",
-  transfers: "Fiscal transfers",
-};
+const compact = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
 
 const foodLabel = (food) => `${food[0].toUpperCase()}${food.slice(1)} per monthly wage (kg)`;
 
 export function formatDollars(value) {
   if (value >= 999_500_000) return `$${oneDecimal.format(value / 1e9)}B`;
-  return value > 0 && value < 500_000 ? "<$1M" : `$${whole.format(value / 1e6)}M`;
+  if (value > 0 && value < 500_000) return "<$1M";
+  return `$${whole.format(value / 1e6)}M`;
 }
 
 export function formatRupiahTrillion(value) {
@@ -27,14 +37,87 @@ export function formatRupiahTrillion(value) {
   return `Rp ${whole.format(value / 1e9)}B`;
 }
 
+export function formatRupiahMillion(value) {
+  if (value >= 999_500_000) return `Rp ${oneDecimal.format(value / 1e9)}B`;
+  if (value >= 999_500) return `Rp ${oneDecimal.format(value / 1e6)}M`;
+  return `Rp ${whole.format(value / 1e3)}K`;
+}
+
+export function formatTonnes(value) {
+  if (value >= 999_500) return `${oneDecimal.format(value / 1e6)}M`;
+  if (value >= 99_500) return `${whole.format(value / 1e3)}K`;
+  return whole.format(value);
+}
+
+export function formatFigure(question, value) {
+  const kind = questionById[question]?.valueFormat ?? "whole";
+  switch (kind) {
+    case "kg":
+    case "one_decimal":
+      return oneDecimal.format(value);
+    case "two_decimals":
+      return twoDecimals.format(value);
+    case "percent":
+      return `${oneDecimal.format(value)}%`;
+    case "usd":
+      return formatDollars(value);
+    case "idr_trillion":
+      return formatRupiahTrillion(value);
+    case "idr_million":
+      return formatRupiahMillion(value);
+    case "tonnes":
+      return formatTonnes(value);
+    default:
+      return whole.format(value);
+  }
+}
+
+export function formatShort(question, value) {
+  const kind = questionById[question]?.valueFormat ?? "whole";
+  switch (kind) {
+    case "usd":
+      return `$${compact.format(value)}`;
+    case "idr_trillion":
+    case "idr_million":
+      return `Rp ${compact.format(value)}`;
+    case "percent":
+      return `${oneDecimal.format(value)}%`;
+    case "two_decimals":
+      return twoDecimals.format(value);
+    default:
+      return compact.format(value);
+  }
+}
+
 export function formatValue(question, value) {
   if (value === null || value === undefined) return "No data";
-  if (question === "food") return `${oneDecimal.format(value)} kg`;
-  if (question === "investment") return formatDollars(value);
-  if (question === "transfers") return formatRupiahTrillion(value);
-  if (question === "fires") return `${whole.format(value)} ha`;
-  if (question === "housing") return `${whole.format(value)} home loans`;
-  return `${whole.format(value)} workers`;
+  const kind = questionById[question]?.valueFormat ?? "whole";
+  switch (kind) {
+    case "kg":
+      return `${oneDecimal.format(value)} kg`;
+    case "usd":
+      return formatDollars(value);
+    case "idr_trillion":
+      return formatRupiahTrillion(value);
+    case "idr_million":
+      return formatRupiahMillion(value);
+    case "hectares":
+      return `${whole.format(value)} ha`;
+    case "loans":
+      return `${whole.format(value)} home loans`;
+    case "workers":
+      return `${whole.format(value)} workers`;
+    case "percent":
+      return `${oneDecimal.format(value)}%`;
+    case "tonnes":
+      return `${formatTonnes(value)} t`;
+    case "two_decimals":
+      return twoDecimals.format(value);
+    case "one_decimal":
+      return oneDecimal.format(value);
+    default:
+      return whole.format(value);
+  }
 }
 
 export const sourceName = ({ label }) => label.replace(/ \(\d+\/\d+\)$/u, "");
@@ -77,7 +160,7 @@ export function parseShareState(searchParams) {
   const xFood = foods.includes(searchParams.get("xFood")) ? searchParams.get("xFood") : food;
   const yFood = foods.includes(searchParams.get("yFood")) ? searchParams.get("yFood") : "rice";
   const available = view === "compare" ? commonYears(x, y) : yearsFor(question);
-  const year = nearestYear(available, searchParams.get("year"));
+  const year = available.length > 0 ? nearestYear(available, searchParams.get("year")) : null;
   return { view, question, food, province, x, y, xFood, yFood, year };
 }
 
@@ -86,16 +169,28 @@ export function describePage(url) {
   if (!u.search) {
     return {
       title: "Explore Indonesia by province - Almanak",
-      description:
-        "Compare food purchasing power, foreign investment, forest fires, layoffs, subsidized home loans, and fiscal transfers in 34 Indonesian provinces, with links to the official sources.",
+      description: `Compare ${questions.length} official indicators across economy, labor, public finance, health, education, housing, and land in 34 Indonesian provinces, with links to official sources.`,
       canonicalUrl: u.href,
     };
   }
   const state = parseShareState(u.searchParams);
   if (state.view === "compare") {
-    const cmp = compare({ x: state.x, y: state.y, xFood: state.xFood, yFood: state.yFood, year: state.year });
-    const xLabel = state.x === "food" ? foodLabel(state.xFood) : labels[state.x];
-    const yLabel = state.y === "food" ? foodLabel(state.yFood) : labels[state.y];
+    const xLabel = state.x === "food" ? foodLabel(state.xFood) : questionById[state.x].label;
+    const yLabel = state.y === "food" ? foodLabel(state.yFood) : questionById[state.y].label;
+    if (state.year === null) {
+      return {
+        title: `${xLabel} vs. ${yLabel} - Almanak`,
+        description: `Compare ${xLabel.toLowerCase()} and ${yLabel.toLowerCase()} across 34 Indonesian provinces, with links to the official sources.`,
+        canonicalUrl: u.href,
+      };
+    }
+    const cmp = compare({
+      x: state.x,
+      y: state.y,
+      xFood: state.xFood,
+      yFood: state.yFood,
+      year: state.year,
+    });
     return {
       title: `${xLabel} vs. ${yLabel} (${cmp.year}) - Almanak`,
       description: `Compare ${xLabel.toLowerCase()} and ${yLabel.toLowerCase()} in ${cmp.complete} Indonesian provinces in ${cmp.year}, with links to the official sources.`,
@@ -124,7 +219,9 @@ export function describePage(url) {
   });
   const formatted = formatValue(state.question, selected.value);
   const metricLabel =
-    state.question === "food" ? `${state.food} per monthly minimum wage` : labels[state.question].toLowerCase();
+    state.question === "food"
+      ? `${state.food} per monthly minimum wage`
+      : questionById[state.question].label.toLowerCase();
   const rankText =
     selected.rank === null
       ? `No figure for ${selected.year}`
@@ -142,10 +239,22 @@ export function rewriteHtml(html, meta) {
   const canonical = escapeHtml(meta.canonicalUrl);
   return html
     .replace(/<title>[^<]*<\/title>/, () => `<title>${title}</title>`)
-    .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/>/, () => `<meta name="description" content="${desc}" />`)
-    .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/>/, () => `<meta property="og:title" content="${title}" />`)
-    .replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/>/, () => `<meta property="og:description" content="${desc}" />`)
-    .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/>/, () => `<meta property="og:url" content="${canonical}" />`);
+    .replace(
+      /<meta\s+name="description"\s+content="[^"]*"\s*\/>/,
+      () => `<meta name="description" content="${desc}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/>/,
+      () => `<meta property="og:title" content="${title}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/>/,
+      () => `<meta property="og:description" content="${desc}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/>/,
+      () => `<meta property="og:url" content="${canonical}" />`,
+    );
 }
 
 const svgCard = (body, footer) => `<?xml version="1.0" encoding="UTF-8"?>
@@ -161,9 +270,23 @@ export function renderCardSvg(url) {
   const u = typeof url === "string" ? new URL(url) : url;
   const state = parseShareState(u.searchParams);
   if (state.view === "compare") {
-    const cmp = compare({ x: state.x, y: state.y, xFood: state.xFood, yFood: state.yFood, year: state.year });
-    const xLabel = state.x === "food" ? foodLabel(state.xFood) : labels[state.x];
-    const yLabel = state.y === "food" ? foodLabel(state.yFood) : labels[state.y];
+    const xLabel = state.x === "food" ? foodLabel(state.xFood) : questionById[state.x].label;
+    const yLabel = state.y === "food" ? foodLabel(state.yFood) : questionById[state.y].label;
+    if (state.year === null) {
+      return svgCard(
+        `<text x="64" y="168" font-family="Inter, system-ui, sans-serif" font-size="40" font-weight="700" fill="#171717">${escapeHtml(xLabel)}</text>
+  <text x="64" y="218" font-family="Inter, system-ui, sans-serif" font-size="40" font-weight="700" fill="#737373">vs. ${escapeHtml(yLabel)}</text>
+  <text x="64" y="280" font-family="Inter, system-ui, sans-serif" font-size="24" fill="#525252">No shared year between these statistics</text>`,
+        "almanak.farissaifuddin.com",
+      );
+    }
+    const cmp = compare({
+      x: state.x,
+      y: state.y,
+      xFood: state.xFood,
+      yFood: state.yFood,
+      year: state.year,
+    });
     const valid = cmp.points.filter((p) => p.x.value !== null && p.y.value !== null);
     const maxX = Math.max(...valid.map((p) => p.x.value), 1e-9);
     const maxY = Math.max(...valid.map((p) => p.y.value), 1e-9);
@@ -200,7 +323,7 @@ export function renderCardSvg(url) {
     year: state.year,
   });
   const max = Math.max(...trend.map((t) => t.value ?? 0), 1e-9);
-  const barWidth = Math.floor(420 / trend.length) - 8;
+  const barWidth = Math.min(72, Math.floor(420 / trend.length) - 8);
   const bars = trend
     .map((pt, i) => {
       const h = Math.max(4, Math.round(((pt.value ?? 0) / max) * 230));
@@ -211,7 +334,8 @@ export function renderCardSvg(url) {
   <text x="${x + barWidth / 2}" y="476" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="16" fill="${active ? "#171717" : "#737373"}">${String(pt.year).slice(-2)}</text>`;
     })
     .join("");
-  const heading = state.question === "food" ? foodLabel(state.food) : statistics[state.question].title;
+  const heading =
+    state.question === "food" ? foodLabel(state.food) : statistics[state.question].title;
   const rankLine =
     selected.rank === null
       ? `No full-year figure for ${selected.year}`

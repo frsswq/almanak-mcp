@@ -20,15 +20,17 @@ import { exportQuestion } from "../../export.mjs";
 import { answer, yearsFor } from "../../model.mjs";
 import { CopyButton } from "./copy-button";
 import { ExportDialog } from "./export-dialog";
-import { Picker, SearchPicker } from "./picker";
+import { Picker, QuestionTabPicker, SearchPicker } from "./picker";
 import { ProvinceMap } from "./province-map";
 import type { Filters, Question, Result, Source } from "./questions";
 import {
+  allQuestions,
   cardUrl,
   foodOptions,
   initialFilters,
   nearestYear,
   provinceOptions,
+  questionGroups,
   rupiah,
   shareUrl,
   sourceName,
@@ -153,9 +155,7 @@ const Answer = ({ data, filters }: { data: Result; filters: Filters }) => {
       <h2 className="text-lg font-bold">{selected.province}</h2>
       {selected.value === null ? (
         <p className="text-muted-foreground">
-          {filters.question === "housing"
-            ? `No loans recorded in ${selected.year}`
-            : `No full-year figure for ${selected.year}`}
+          {view.shortEmpty(selected.year)}
         </p>
       ) : (
         <>
@@ -233,6 +233,20 @@ const SourceLink = ({ item, text }: { item: Source; text: string }) => (
   </a>
 );
 
+const groupSourcesByPublisher = (sources: Source[]) => {
+  const grouped = new Map<string, Source[]>();
+  for (const item of sources) {
+    const name = sourceName(item);
+    const list = grouped.get(name);
+    if (list) {
+      list.push(item);
+    } else {
+      grouped.set(name, [item]);
+    }
+  }
+  return [...grouped.entries()];
+};
+
 const SourceList = ({
   selected,
   filters,
@@ -241,39 +255,42 @@ const SourceList = ({
 }) => {
   const { question } = filters;
   const sources: Source[] = selected.sources;
-  // Only the food question names what each file measures. Other questions
-  // can use several files from one publisher.
-  const isSplit = sources.length > 1 && !sources[0].measure;
+  const hasMeasures = sources.some((item) => Boolean(item.measure));
+  const grouped = hasMeasures ? [] : groupSourcesByPublisher(sources);
 
   return (
     <div className="sources">
       <dl>
-        {isSplit ? (
-          <div>
-            <dt>{sourceName(sources[0])}</dt>
-            <dd className="flex gap-4">
-              {sources.map((item, index) => (
-                <SourceLink
-                  key={item.sha256}
-                  item={item}
-                  text={`File ${index + 1}`}
-                />
-              ))}
-            </dd>
-          </div>
-        ) : (
-          sources.map((item) => (
-            <div key={item.sha256}>
-              <dt>{item.measure ?? "Source"}</dt>
-              {item.amount !== undefined && (
-                <dd>{rupiah.format(item.amount)}</dd>
-              )}
-              <dd>
-                <SourceLink item={item} text={item.label} />
-              </dd>
-            </div>
-          ))
-        )}
+        {hasMeasures
+          ? sources.map((item) => (
+              <div key={item.sha256}>
+                <dt>{item.measure ?? "Source"}</dt>
+                {item.amount !== undefined && (
+                  <dd>{rupiah.format(item.amount)}</dd>
+                )}
+                <dd>
+                  <SourceLink item={item} text={item.label} />
+                </dd>
+              </div>
+            ))
+          : grouped.map(([publisher, items]) => (
+              <div key={publisher}>
+                <dt>{items.length > 1 ? publisher : "Source"}</dt>
+                <dd className="flex flex-wrap gap-4">
+                  {items.length > 1 ? (
+                    items.map((item, index) => (
+                      <SourceLink
+                        key={item.sha256}
+                        item={item}
+                        text={`File ${index + 1}`}
+                      />
+                    ))
+                  ) : (
+                    <SourceLink item={items[0]} text={publisher} />
+                  )}
+                </dd>
+              </div>
+            ))}
       </dl>
       <div className="flex flex-wrap items-center gap-2">
         <ExportDialog
@@ -346,10 +363,14 @@ export const App = () => {
     ...filters,
     year: mode === "map" ? mapYear : filters.year,
   });
+  const isCustomQuestion = !views[question].featured;
 
   const change: Change = (next) => {
     const updated = { ...filters, ...next };
-    updated.year = nearestYear(yearOptions(updated), updated.year);
+    const available = yearOptions(updated);
+    if (available.length > 0) {
+      updated.year = nearestYear(available, updated.year);
+    }
     setFilters(updated);
     history.replaceState(null, "", shareUrl(updated));
   };
@@ -404,6 +425,17 @@ export const App = () => {
               {views[tab].tab}
             </button>
           ))}
+          <QuestionTabPicker
+            value={question}
+            active={mode === "map" && isCustomQuestion}
+            triggerLabel={
+              isCustomQuestion
+                ? views[question].tab
+                : `All ${allQuestions.length}`
+            }
+            groups={questionGroups}
+            change={(next) => change({ mode: "map", question: next })}
+          />
         </div>
         <div className="tab-group">
           {workbenchTabs.map((item) => (

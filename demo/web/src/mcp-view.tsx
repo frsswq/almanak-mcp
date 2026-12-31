@@ -5,14 +5,14 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
-import { statistics } from "../../model.mjs";
 import { CopyButton } from "./copy-button";
-import { Picker, SearchPicker } from "./picker";
+import { GroupedSearchPicker, Picker, SearchPicker } from "./picker";
 import type { Client, Filters, Question, Statistic, Tool } from "./questions";
 import {
   clients,
   foodOptions,
   provinceOptions,
+  statisticGroups,
   tools,
   usesFood,
   usesStatistic,
@@ -24,9 +24,6 @@ const repository = "https://github.com/frsswq/almanak-mcp";
 const endpoint = `${location.origin}/mcp`;
 
 const toolOptions = tools.map((value) => ({ value, label: value }));
-const statisticOptions = (Object.keys(statistics) as Statistic[]).map(
-  (value) => ({ value, label: views[value].label })
-);
 
 const setup: Record<Client, { label: string; text: string }> = {
   codex: {
@@ -198,10 +195,10 @@ const ToolPickers = ({
         }}
       />
       {usesStatistic(tool) && (
-        <Picker
+        <GroupedSearchPicker
           label="Statistic"
           value={question}
-          items={statisticOptions}
+          groups={statisticGroups}
           change={(value) => change({ question: value as Statistic })}
         />
       )}

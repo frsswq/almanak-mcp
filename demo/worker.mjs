@@ -2,9 +2,11 @@ import {
   answer,
   explore,
   foods,
+  groups,
   years,
   provinces,
   method,
+  questions,
   statistics,
   yearsFor,
   InputError,
@@ -16,14 +18,25 @@ const selection = {
   food: { type: "string", enum: foods },
   year: { type: "integer", enum: years },
 };
+const statisticIds = Object.keys(statistics);
 const statistic = {
   type: "string",
-  enum: Object.keys(statistics),
+  enum: statisticIds,
   description: Object.entries(statistics)
-    .map(([id, s]) => `${id}: ${s.title} in ${s.unit}, ${yearsFor(id)[0]}-${yearsFor(id).at(-1)}.`)
+    .map(([id, s]) => {
+      const yrs = yearsFor(id);
+      const span = yrs.length === 1 ? `${yrs[0]}` : `${yrs[0]}-${yrs.at(-1)}`;
+      return `${id}: ${s.title} (${s.unit}, ${span}).`;
+    })
     .join(" "),
 };
-const anyYear = { type: "integer", minimum: 2014, maximum: 2025 };
+const allYears = questions.flatMap(yearsFor);
+const anyYear = {
+  type: "integer",
+  minimum: Math.min(...allYears),
+  maximum: Math.max(...allYears),
+};
+
 function tool(name, description, properties) {
   return {
     name,
@@ -45,7 +58,7 @@ function tool(name, description, properties) {
 const tools = [
   tool(
     "list_provinces",
-    "List the 34 Indonesian provinces, foods, statistics and years covered by this sample.",
+    `List the 34 Indonesian provinces, foods, ${statisticIds.length} provincial statistics, groups, and years covered by this sample.`,
     {},
   ),
   tool(
@@ -63,7 +76,7 @@ const tools = [
   ),
   tool(
     "province_statistic",
-    "Get foreign investment, burned area, layoffs, subsidized housing or fiscal transfers for one province, with its rank and yearly trend. Cite the source. A null value means that the source has no figure.",
+    `Get any of the ${statisticIds.length} registered provincial statistics for one province, with its rank, yearly trend, and official sources. Call list_provinces to see available IDs and years. A null value means that the source has no figure.`,
     {
       statistic,
       province: { type: "string", description: "Province name or four-digit BPS code" },
@@ -72,7 +85,7 @@ const tools = [
   ),
   tool(
     "rank_by_statistic",
-    "Rank all provinces by foreign investment, burned area, layoffs, subsidized housing or fiscal transfers in one year. Cite the source.",
+    `Rank all provinces by any of the ${statisticIds.length} registered provincial statistics in one year. Cite the official source.`,
     { statistic, year: anyYear },
   ),
 ];
@@ -101,6 +114,7 @@ function run(spec, args) {
       foods,
       years,
       method,
+      groups,
       statistics: Object.fromEntries(
         Object.entries(statistics).map(([id, s]) => [id, { ...s, years: yearsFor(id) }]),
       ),
@@ -114,7 +128,7 @@ function run(spec, args) {
 
 function describe(name, { statistic: id, province = "3100", year }) {
   if (!Object.hasOwn(statistics, id))
-    throw new InputError("Use investment, fires, layoffs, housing or transfers.");
+    throw new InputError(`Choose a statistic from: ${statisticIds.join(", ")}.`);
   const { title, unit, method } = statistics[id];
   const { selected, trend, ranking } = answer({ question: id, province, year });
   const about = { title, unit, method, coverage: ranking.length };
@@ -126,8 +140,9 @@ function describe(name, { statistic: id, province = "3100", year }) {
       trend: trend.map(({ year, value, note }) => ({ year, value, note })),
     };
   }
+  const sourceKey = (r) => r.sources.map((s) => s.sha256).join(",");
   const perProvinceSources =
-    ranking.length > 1 && ranking.some((r) => r.sources[0]?.sha256 !== ranking[0].sources[0]?.sha256);
+    ranking.length > 1 && ranking.some((r) => sourceKey(r) !== sourceKey(ranking[0]));
   return {
     ...about,
     year,
@@ -200,9 +215,8 @@ async function rpc(request) {
           ? params.protocolVersion
           : protocolVersions[0],
         capabilities: { tools: {} },
-        serverInfo: { name: "almanak-explorer", version: "1.2.0" },
-        instructions:
-          "This sample covers 34 Indonesian provinces: minimum wages, food prices, and central fiscal transfers in 2018-2025; foreign investment, burned area, and subsidized housing in 2014-2025; and layoffs in 2023-2025. Distinguish purchasing power from actual spending. Cite the official sources.",
+        serverInfo: { name: "almanak-explorer", version: "2.0.0" },
+        instructions: `This sample covers 34 Indonesian provinces across ${questions.length} research questions (${statisticIds.length} provincial statistics plus food purchasing power across 5 staples). Call list_provinces to see all statistic IDs, units, groups, and year ranges. Distinguish purchasing power from actual spending. Cite the official sources.`,
       });
     case "ping":
       return ok({});

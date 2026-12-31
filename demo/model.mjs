@@ -1,11 +1,14 @@
 import indicators from "./indicators.json" with { type: "json" };
+import registry from "./registry.json" with { type: "json" };
 import data from "./snapshot.json" with { type: "json" };
 
 export const foods = ["rice", "eggs", "chicken", "beef", "sugar"];
 export const years = Object.keys(data.wageSources).map(Number);
 export const provinces = data.regions;
-export const method =
-  "Monthly provincial minimum wage divided by the mean of reported daily traditional-market prices per kg. This assumes the entire wage goes to one food.";
+export const groups = registry.groups;
+export const registryQuestions = registry.questions;
+export const questionById = Object.fromEntries(registry.questions.map((q) => [q.id, q]));
+export const method = questionById.food.method;
 export class InputError extends Error {}
 
 const provinceCodes = Object.keys(provinces).sort();
@@ -72,64 +75,43 @@ export function explore({ province, food, year }) {
   };
 }
 
-const papua =
-  "Provinces created in 2022 are counted in their original province, Papua or Papua Barat.";
-export const statistics = {
-  investment: {
-    title: "Realized foreign direct investment",
-    unit: "USD",
-    source: "Ministry of Investment",
-    format: "ZIP",
-    method: `Total foreign investment (PMA) that companies reported for the year, converted at the ministry's exchange rate. ${papua}`,
-  },
-  fires: {
-    title: "Area burned by forest and land fires",
-    unit: "hectares",
-    source: "Ministry of Forestry, SiPongi",
-    format: "JSON",
-    method: `Indicative burned area for the year from the SiPongi fire monitoring system. ${papua}`,
-  },
-  layoffs: {
-    title: "Workers laid off",
-    unit: "workers",
-    source: "Ministry of Manpower",
-    format: "XLSX",
-    method: `Layoffs recorded by the ministry from January through December. Unreported layoffs are not included. ${papua}`,
-  },
-  housing: {
-    title: "Subsidized home loans (FLPP)",
-    unit: "units",
-    source: "BP Tapera",
-    format: "CSV",
-    method: `Home loans paid out under the FLPP housing subsidy program. ${papua}`,
-  },
-  transfers: {
-    title: "Central-to-regional fiscal transfers (TKDD)",
-    unit: "IDR",
-    source: "Ministry of Finance, DJPK",
-    format: "XML",
-    method: `Realized central government transfers to regional governments (TKDD), including DBH, DAU, DAK, and Dana Desa. ${papua}`,
-  },
-};
-export const questions = ["food", ...Object.keys(statistics)];
+export const statistics = Object.fromEntries(
+  registry.questions
+    .filter((q) => q.kind === "indicator")
+    .map((q) => [
+      q.id,
+      {
+        title: q.statTitle,
+        label: q.label,
+        group: q.group,
+        unit: q.unit,
+        source: q.sourceLabel,
+        format: q.sourceFormat,
+        sqlView: q.sqlView,
+        method: q.method,
+      },
+    ]),
+);
+export const questions = registry.questions.map((q) => q.id);
+
+const indicatorIds = Object.keys(statistics);
+const sourceCatalog = indicators._sources;
 
 /** @type {Record<string, number[]>} */
 const yearsByQuestion = {
   food: years,
   ...Object.fromEntries(
-    Object.keys(statistics).map((id) => [id, Object.keys(indicators[id].sources).map(Number)]),
+    indicatorIds.map((id) => [id, Object.keys(indicators[id].sources).map(Number)]),
   ),
 };
 const partialSets = Object.fromEntries(
-  Object.entries(indicators).map(([id, ind]) => [
-    id,
-    new Set(ind.partial.map(([c, y]) => `${c}:${y}`)),
-  ]),
+  indicatorIds.map((id) => [id, new Set(indicators[id].partial.map(([c, y]) => `${c}:${y}`))]),
 );
 
+const invalidQuestionMessage = `Choose a question from: ${questions.join(", ")}.`;
+
 export function yearsFor(question) {
-  if (!Object.hasOwn(yearsByQuestion, question))
-    throw new InputError("Use food, investment, fires, layoffs, housing or transfers.");
+  if (!Object.hasOwn(yearsByQuestion, question)) throw new InputError(invalidQuestionMessage);
   return yearsByQuestion[question];
 }
 
@@ -140,23 +122,34 @@ export function commonYears(x, y) {
 
 function resolveSources(question, code, year) {
   const { sources } = indicators[question];
-  const { source: label, format } = statistics[question];
   const raw = sources[year];
-  const pairs = Array.isArray(raw) ? [raw] : (raw?.[code] ?? []);
-  return pairs.map((pair, idx) => ({
-    label: pairs.length > 1 ? `${label} (${idx + 1}/${pairs.length})` : label,
-    format,
-    ...source(pair),
-  }));
+  const ids = Array.isArray(raw) ? raw : (raw?.[code] ?? []);
+  const entries = ids.map((idx) => {
+    const [sha256, url, label, format] = sourceCatalog[idx];
+    return { sha256, url, label, format };
+  });
+  const counts = new Map();
+  for (const item of entries) counts.set(item.label, (counts.get(item.label) ?? 0) + 1);
+  const seen = new Map();
+  return entries.map((item) => {
+    const total = counts.get(item.label) ?? 1;
+    const index = (seen.get(item.label) ?? 0) + 1;
+    seen.set(item.label, index);
+    return {
+      label: total > 1 ? `${item.label} (${index}/${total})` : item.label,
+      format: item.format,
+      url: item.url,
+      sha256: item.sha256,
+    };
+  });
 }
 
 function statistic(question, code, year) {
   const value = indicators[question].series[code][year];
+  const spec = questionById[question];
   const note =
     value === null
-      ? question === "housing"
-        ? "No subsidized home loans were recorded for this province in this year."
-        : "The source has no full-year figure for this province."
+      ? (spec.emptyNote ?? "The source has no full-year figure for this province.")
       : partialSets[question].has(`${code}:${year}`)
         ? "The source has figures for only three quarters of this year."
         : undefined;
@@ -208,7 +201,11 @@ const questionSlice = memo((question, food, year) => {
   const raw = provinceCodes.map((id) => getDatum(question, id, food, year));
   const known = raw
     .filter((p) => p.value !== null)
-    .sort((a, b) => /** @type {number} */ (b.value) - /** @type {number} */ (a.value) || a.code.localeCompare(b.code));
+    .sort(
+      (a, b) =>
+        /** @type {number} */ (b.value) - /** @type {number} */ (a.value) ||
+        a.code.localeCompare(b.code),
+    );
   /** @type {Map<string, ReturnType<typeof getDatum> & { rank: number | null, lower: number | null }>} */
   const byCode = new Map();
   /** @type {(ReturnType<typeof getDatum> & { rank: number, lower: number })[]} */
@@ -238,11 +235,14 @@ const questionTrend = memo((question, code, food) =>
 export function answer({ question, province, year, food = "rice" }) {
   const code = region(province);
   const available = yearsFor(question);
-  if (!foods.includes(food))
-    throw new InputError("Use rice, eggs, chicken, beef or sugar.");
+  if (!foods.includes(food)) throw new InputError("Use rice, eggs, chicken, beef or sugar.");
   if (!available.includes(year))
     throw new InputError(`Use a year from ${available[0]} to ${available.at(-1)}.`);
-  const { ranking, all, byCode } = questionSlice(question, question === "food" ? food : "rice", year);
+  const { ranking, all, byCode } = questionSlice(
+    question,
+    question === "food" ? food : "rice",
+    year,
+  );
   return {
     selected: /** @type {NonNullable<ReturnType<typeof byCode.get>>} */ (byCode.get(code)),
     trend: questionTrend(question, code, question === "food" ? food : "rice"),
@@ -253,10 +253,12 @@ export function answer({ question, province, year, food = "rice" }) {
 
 export function compare({ x, y, xFood = "rice", yFood = "rice", year }) {
   if (!questions.includes(x) || !questions.includes(y))
-    throw new InputError("Use food, investment, fires, layoffs, housing or transfers.");
+    throw new InputError(invalidQuestionMessage);
   if (!foods.includes(xFood) || !foods.includes(yFood))
     throw new InputError("Use rice, eggs, chicken, beef or sugar.");
   const shared = commonYears(x, y);
+  if (shared.length === 0)
+    throw new InputError("These two statistics have no shared year.");
   if (!shared.includes(year))
     throw new InputError(`Use a shared year from ${shared[0]} to ${shared.at(-1)}.`);
   const left = questionSlice(x, x === "food" ? xFood : "rice", year);
@@ -284,8 +286,7 @@ export function compare({ x, y, xFood = "rice", yFood = "rice", year }) {
 
 export function dossier({ province, year, food = "rice" }) {
   const code = region(province);
-  if (!foods.includes(food))
-    throw new InputError("Use rice, eggs, chicken, beef or sugar.");
+  if (!foods.includes(food)) throw new InputError("Use rice, eggs, chicken, beef or sugar.");
   const items = questions.map((question) => {
     const available = yearsByQuestion[question];
     const activeYear = available.includes(year) ? year : /** @type {number} */ (available.at(-1));
@@ -314,7 +315,8 @@ export function dossier({ province, year, food = "rice" }) {
 export const publicTables = memo(() => {
   const sourceMap = new Map();
   const addSource = (label, format, sha256, url) => {
-    if (!sourceMap.has(sha256)) sourceMap.set(sha256, { source_sha256: sha256, label, format, url });
+    if (!sourceMap.has(sha256))
+      sourceMap.set(sha256, { source_sha256: sha256, label, format, url });
   };
   const provinceRows = provinceCodes.map((code) => ({
     province_code: code,
@@ -326,7 +328,12 @@ export const publicTables = memo(() => {
       for (const food of foods) {
         const p = point(code, food, year);
         addSource("Ministry of Manpower", "XLSX", p.sources.kemnaker.sha256, p.sources.kemnaker.url);
-        addSource("Bank Indonesia", "JSON", p.sources.bank_indonesia.sha256, p.sources.bank_indonesia.url);
+        addSource(
+          "Bank Indonesia",
+          "JSON",
+          p.sources.bank_indonesia.sha256,
+          p.sources.bank_indonesia.url,
+        );
         foodRows.push({
           province_code: code,
           province: p.province,
@@ -343,11 +350,13 @@ export const publicTables = memo(() => {
     }
   }
   const indicatorRows = [];
-  for (const [name, meta] of Object.entries(statistics)) {
+  for (const name of indicatorIds) {
     for (const year of yearsByQuestion[name]) {
       for (const code of provinceCodes) {
         const row = statistic(name, code, year);
-        for (const s of row.sources) addSource(meta.source, s.format, s.sha256, s.url);
+        for (const s of row.sources) {
+          addSource(s.label.replace(/ \(\d+\/\d+\)$/u, ""), s.format, s.sha256, s.url);
+        }
         indicatorRows.push({
           province_code: code,
           province: row.province,

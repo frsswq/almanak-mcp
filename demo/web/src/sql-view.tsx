@@ -11,7 +11,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 
 import { exportSqlResult } from "../../export.mjs";
-import { publicTables } from "../../model.mjs";
+import { publicTables, statistics } from "../../model.mjs";
 import type { Filters } from "./questions";
 import { defaultSql, downloadBundle } from "./questions";
 
@@ -32,32 +32,41 @@ interface SqliteDb {
   }) => unknown[][];
 }
 
+const indicatorViews = Object.entries(statistics).map(([id, meta]) => ({
+  id,
+  view: meta.sqlView,
+}));
+
 const presets: { id: string; label: string; sql: string }[] = [
   { id: "overview", label: "2025 overview", sql: defaultSql },
+  {
+    id: "fiscal-economy",
+    label: "Fiscal & poverty",
+    sql: `SELECT p.province,
+       round(g.value / 1e6, 1) AS grdp_per_capita_m,
+       round(tc.value / 1e6, 2) AS transfers_per_capita_m,
+       fi.value AS local_revenue_pct,
+       pov.value AS poverty_pct
+FROM provinces p
+JOIN grdp_per_capita g ON p.province_code = g.province_code AND g.year = 2025
+JOIN transfers_per_capita tc ON p.province_code = tc.province_code AND tc.year = 2025
+JOIN fiscal_independence fi ON p.province_code = fi.province_code AND fi.year = 2025
+JOIN poverty_rate pov ON p.province_code = pov.province_code AND pov.year = 2025
+ORDER BY local_revenue_pct DESC
+LIMIT 15;`,
+  },
   {
     id: "fdi-layoffs",
     label: "Investment vs. layoffs",
     sql: `SELECT i.province,
        round(i.value / 1e9, 2) AS investment_usd_b,
        l.value AS layoffs,
-       round(i.value / NULLIF(l.value, 0), 0) AS usd_per_layoff
+       li.value AS layoffs_per_1k_employers
 FROM foreign_investment i
 JOIN layoffs l USING (province_code, year)
+JOIN layoffs_per_employer li USING (province_code, year)
 WHERE year = 2025 AND l.value > 0
 ORDER BY i.value DESC
-LIMIT 15;`,
-  },
-  {
-    id: "transfers-food",
-    label: "Transfers vs. wages",
-    sql: `SELECT t.province,
-       round(t.value / 1e12, 2) AS transfers_idr_t,
-       f.monthly_wage_idr,
-       f.kg AS rice_kg
-FROM fiscal_transfers t
-JOIN food_purchasing_power f USING (province_code, year)
-WHERE year = 2025 AND f.food = 'rice'
-ORDER BY t.value DESC
 LIMIT 15;`,
   },
   {
@@ -82,7 +91,7 @@ const schemaSummary = [
   "food_purchasing_power(province_code, province, year, food, kg, monthly_wage_idr, mean_price_idr_per_kg, price_days, wage_source_sha256, price_source_sha256)",
   "province_indicators(province_code, province, year, indicator, value, unit, note, source_sha256)",
   "sources(source_sha256, label, format, url)",
-  "Views: foreign_investment, forest_fires, layoffs, subsidized_housing, fiscal_transfers",
+  `Views (${indicatorViews.length}): ${indicatorViews.map((item) => item.view).join(", ")}`,
 ];
 
 let dbPromise: Promise<SqliteDb> | null = null;
@@ -181,13 +190,15 @@ const loadDatabase = (): Promise<SqliteDb> => {
       tables.sources,
       (row) => [row.source_sha256, row.label, row.format, row.url]
     );
+    const viewSql = indicatorViews
+      .map(
+        ({ id, view }) =>
+          `CREATE VIEW ${view} AS SELECT * FROM province_indicators WHERE indicator = '${id}';`
+      )
+      .join("\n");
     db.exec({
       sql: `
-        CREATE VIEW foreign_investment AS SELECT * FROM province_indicators WHERE indicator = 'investment';
-        CREATE VIEW forest_fires AS SELECT * FROM province_indicators WHERE indicator = 'fires';
-        CREATE VIEW layoffs AS SELECT * FROM province_indicators WHERE indicator = 'layoffs';
-        CREATE VIEW subsidized_housing AS SELECT * FROM province_indicators WHERE indicator = 'housing';
-        CREATE VIEW fiscal_transfers AS SELECT * FROM province_indicators WHERE indicator = 'transfers';
+        ${viewSql}
         CREATE INDEX idx_food_year ON food_purchasing_power(year, food, province_code);
         CREATE INDEX idx_ind_lookup ON province_indicators(indicator, year, province_code);
         COMMIT;
