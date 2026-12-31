@@ -51,7 +51,8 @@ Replace `codex` in the examples with `pi`, `claude`, `antigravity`, `grok`, `gem
 
 ## Use the Indonesian data
 
-Sign in to Hugging Face and [request access to Almanak](https://huggingface.co/datasets/frsswq/almanak).
+The full dataset is invite-only.
+Message me first, then sign in to Hugging Face and [request access](https://huggingface.co/datasets/frsswq/almanak).
 The dataset owner reviews each request.
 While you wait, [try the public demo](#try-the-public-demo).
 
