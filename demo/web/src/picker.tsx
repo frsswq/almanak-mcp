@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Fragment, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -299,7 +300,7 @@ export const QuestionTabPicker = ({
 }: {
   value: string;
   active: boolean;
-  triggerLabel: string;
+  triggerLabel: ReactNode;
   groups: OptionGroup[];
   change: (value: string) => void;
 }) => {

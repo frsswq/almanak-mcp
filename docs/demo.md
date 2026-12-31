@@ -2,7 +2,7 @@
 
 [Open the map](https://almanak.farissaifuddin.com/) and select a question, a province, and a year.
 The map covers 34 provinces and 25 research questions across 14 official domains.
-Use the six featured tabs or select **All questions** to search questions by theme.
+Use the five tabs, one for each theme, or select **All questions** to search questions by theme.
 Use the **Compare** tab to plot two statistics and see all 25 for one or two provinces.
 Use the **SQL** tab to run read-only SQLite queries on the public tables in your browser.
 The page adds a query to the link when you run it, if the query has 4,000 characters or fewer.

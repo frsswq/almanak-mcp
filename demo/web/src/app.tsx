@@ -434,7 +434,13 @@ export const App = () => {
             value={question}
             active={mode === "map" && isCustomQuestion}
             triggerLabel={
-              isCustomQuestion ? views[question].tab : "All questions"
+              isCustomQuestion ? (
+                views[question].tab
+              ) : (
+                <>
+                  All<span className="max-md:hidden"> questions</span>
+                </>
+              )
             }
             groups={questionGroups}
             change={(next) => change({ mode: "map", question: next })}
