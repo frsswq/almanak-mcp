@@ -10,11 +10,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 
 import { exportQuestion } from "../../export.mjs";
 import { answer, yearsFor } from "../../model.mjs";
@@ -39,6 +34,10 @@ import {
   yearOptions,
 } from "./questions";
 
+const AboutView = lazy(async () => {
+  const mod = await import("./about-view");
+  return { default: mod.AboutView };
+});
 const CompareView = lazy(async () => {
   const mod = await import("./compare-view");
   return { default: mod.CompareView };
@@ -60,9 +59,11 @@ type Change = (next: Partial<Filters>) => void;
 
 const Header = ({
   mode,
+  openAbout,
   openMcp,
 }: {
   mode: Filters["mode"];
+  openAbout: () => void;
   openMcp: () => void;
 }) => (
   <header className="flex items-center justify-between py-3">
@@ -73,57 +74,15 @@ const Header = ({
       <img src="/mark.svg" alt="" width="24" height="24" />
       Almanak
     </a>
-    <div className="flex items-center sm:gap-1">
-      <Tooltip type="label">
-        <TooltipTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon"
-              className="max-[22rem]:hidden"
-              render={
-                <a
-                  href="https://www.linkedin.com/in/farissaifuddinwafiq"
-                  aria-label="LinkedIn profile"
-                />
-              }
-            />
-          }
-        >
-          <img
-            src="/linkedin-mark.svg"
-            width="22"
-            height="22"
-            alt=""
-            className="size-5.5"
-          />
-        </TooltipTrigger>
-        <TooltipContent>LinkedIn profile</TooltipContent>
-      </Tooltip>
-      <Tooltip type="label">
-        <TooltipTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon"
-              render={
-                <a href={repository} aria-label="View source on GitHub" />
-              }
-            />
-          }
-        >
-          <img
-            src="/github-mark.svg"
-            width="24"
-            height="24"
-            alt=""
-            className="size-6"
-          />
-        </TooltipTrigger>
-        <TooltipContent>View source on GitHub</TooltipContent>
-      </Tooltip>
+    <div className="flex items-center gap-2">
       <Button
-        className="ml-2 sm:ml-1"
+        variant={mode === "about" ? "secondary" : "ghost"}
+        aria-pressed={mode === "about"}
+        onClick={openAbout}
+      >
+        About
+      </Button>
+      <Button
         variant={mode === "mcp" || mode === "sql" ? "secondary" : "default"}
         aria-pressed={mode === "mcp"}
         onClick={openMcp}
@@ -389,6 +348,10 @@ export const App = () => {
       document.title = "Query Indonesian data with SQL - Almanak";
       return;
     }
+    if (mode === "about") {
+      document.title = "About Almanak";
+      return;
+    }
     if (mode === "mcp") {
       document.title = "Connect MCP to your AI assistant - Almanak";
       return;
@@ -410,6 +373,7 @@ export const App = () => {
     <div className="page" data-mode={mode}>
       <Header
         mode={mode}
+        openAbout={() => change({ mode: "about" })}
         openMcp={() =>
           change({
             mode: "mcp",
@@ -515,6 +479,7 @@ export const App = () => {
           {mode === "compare" && (
             <CompareView filters={filters} change={change} />
           )}
+          {mode === "about" && <AboutView filters={filters} change={change} />}
           {mode === "sql" && <SqlView filters={filters} change={change} />}
           {mode === "mcp" && <McpView filters={filters} change={change} />}
         </Suspense>

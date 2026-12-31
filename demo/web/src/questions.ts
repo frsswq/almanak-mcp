@@ -28,7 +28,7 @@ export interface Source {
 }
 export type Statistic = Extract<keyof typeof statistics, string>;
 export type Question = string;
-export type Mode = "map" | "compare" | "sql" | "mcp";
+export type Mode = "map" | "compare" | "sql" | "mcp" | "about";
 
 export const foodTools = ["purchasing_power", "rank_provinces"] as const;
 export const statisticTools = [
@@ -231,7 +231,9 @@ const pickQuestion = (raw: string | null, fallback: Question): Question =>
   isQuestion(raw) ? raw : fallback;
 
 const pickMode = (raw: string | null): Mode =>
-  raw === "compare" || raw === "sql" || raw === "mcp" ? raw : "map";
+  raw === "compare" || raw === "sql" || raw === "mcp" || raw === "about"
+    ? raw
+    : "map";
 
 export const initialFilters = (): Filters => {
   const params = new URLSearchParams(location.search);
@@ -282,7 +284,9 @@ export const shareUrl = (filters: Filters) => {
   const url = new URL(location.href);
   url.hash = "";
   const params = new URLSearchParams();
-  if (filters.mode === "map") {
+  if (filters.mode === "about") {
+    params.set("view", "about");
+  } else if (filters.mode === "map") {
     params.set("question", filters.question);
     params.set("province", filters.province);
     if (filters.question === "food") {

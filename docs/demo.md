@@ -7,6 +7,7 @@ Use the **Compare** tab to plot two statistics and see all 25 for one or two pro
 Use the **SQL** tab to run read-only SQLite queries on the public tables in your browser.
 The page adds a query to the link when you run it, if the query has 4,000 characters or fewer.
 If you open a link with a custom query, select **Run query** to run it.
+Select **About** to see the publisher of each statistic.
 Select **Connect MCP** to copy the setup command for your AI assistant and test the server.
 
 | Question | Statistic | Years | Source |

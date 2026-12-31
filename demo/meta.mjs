@@ -147,7 +147,7 @@ const uniqueSources = (sources) => [...new Set(sources.map(sourceName))].join(" 
 
 export function parseShareState(searchParams) {
   const viewParam = searchParams.get("view");
-  const view = ["compare", "sql", "mcp"].includes(viewParam) ? viewParam : "map";
+  const view = ["compare", "sql", "mcp", "about"].includes(viewParam) ? viewParam : "map";
   const qParam = searchParams.get("question");
   const question = questions.includes(qParam) ? qParam : "food";
   const foodParam = searchParams.get("food");
@@ -194,6 +194,13 @@ export function describePage(url) {
     return {
       title: `${xLabel} vs. ${yLabel} (${cmp.year}) - Almanak`,
       description: `Compare ${xLabel.toLowerCase()} and ${yLabel.toLowerCase()} in ${cmp.complete} Indonesian provinces in ${cmp.year}, with links to the official sources.`,
+      canonicalUrl: u.href,
+    };
+  }
+  if (state.view === "about") {
+    return {
+      title: "About Almanak",
+      description: "Almanak connects Indonesian company filings, official statistics, and government records.",
       canonicalUrl: u.href,
     };
   }

@@ -498,7 +498,7 @@ test("Property: rewriteHtml and renderCardSvg stay safe across hostile URLs", ()
 test("Property: Worker home route never loops to /index.html or breaks on conditional headers", async () => {
   const sampleHtml = `<!doctype html><html><head><title>Base</title><meta name="description" content="Base" /><meta property="og:title" content="Base" /><meta property="og:description" content="Base" /><meta property="og:url" content="https://example.org/" /></head><body></body></html>`;
   const rand = mulberry32(777);
-  const queries = ["", "?question=food&province=3100&year=2025", "?view=compare&x=fires&y=transfers", "?foo=$&", "?view=sql"];
+  const queries = ["", "?view=about", "?question=food&province=3100&year=2025", "?view=compare&x=fires&y=transfers", "?foo=$&", "?view=sql"];
   const env = {
     ...allowed,
     ASSETS: {

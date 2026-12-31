@@ -417,6 +417,21 @@ dd {
 .data-table tr:has(+ .group-row) td {
   border-bottom: 0;
 }
+.publishers > div {
+  display: grid;
+  gap: 0 1.5rem;
+  padding-block: 0.625rem;
+  border-bottom: 1px solid var(--border);
+}
+.publishers > div:last-child {
+  border-bottom: 0;
+}
+.publishers dt {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.75rem;
+  color: var(--foreground);
+}
 .link-row {
   cursor: pointer;
 }
@@ -495,6 +510,9 @@ dd {
   }
 }
 @media (width >= 48rem) {
+  .publishers > div {
+    grid-template-columns: 16rem minmax(0, 1fr);
+  }
   .scatter {
     height: 25rem;
   }
