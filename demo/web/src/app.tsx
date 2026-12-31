@@ -144,6 +144,7 @@ const Header = ({
       <Button
         variant="ghost"
         size="icon"
+        className="max-[22rem]:hidden"
         render={
           <a
             href="https://www.linkedin.com/in/farissaifuddinwafiq"
@@ -185,10 +186,10 @@ const Header = ({
         </DialogTrigger>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Connect Almanak</DialogTitle>
+            <DialogTitle>Connect MCP</DialogTitle>
             <DialogDescription>
-              Add this URL to your AI assistant as a Streamable HTTP server. No
-              token is required.
+              Add this URL to your AI assistant as an MCP server. You do not
+              need an account.
             </DialogDescription>
           </DialogHeader>
           <div className="bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 has-[input]:[&>code]:hidden">
@@ -320,7 +321,11 @@ const Trend = ({
   const { format } = views[question];
   const max = Math.max(...trend.map((point) => point.value ?? 0), 1e-9);
   return (
-    <section className="plot" aria-label={`${selected.province} by year`}>
+    <section
+      className="plot"
+      aria-label={`${selected.province} by year`}
+      data-dense={trend.length > 8}
+    >
       {trend.map(({ year, value }) => {
         const text = value === null ? "No data" : format(value);
         return (
@@ -337,7 +342,7 @@ const Trend = ({
               style={{ "--length": `${(value ?? 0) / max}` }}
             />
             <span>
-              <span className="hidden min-[30rem]:inline">20</span>
+              <span className="century">20</span>
               {year % 100}
             </span>
           </button>
@@ -365,10 +370,10 @@ const SourceList = ({
               href={item.url}
               target="_blank"
               rel="noreferrer"
-              title={item.format}
+              title={`${item.format} file`}
             >
               {item.label}
-              <span className="sr-only"> {item.format}</span>
+              <span className="sr-only"> {item.format} file</span>
               <ArrowUpRight aria-hidden="true" className="size-3.5" />
             </a>
           </dd>
@@ -377,11 +382,11 @@ const SourceList = ({
     </dl>
     <Dialog>
       <DialogTrigger render={<Button variant="outline" />}>
-        Calculation and sources
+        View calculation
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Calculation and sources</DialogTitle>
+          <DialogTitle>Calculation</DialogTitle>
           <DialogDescription>{views[question].method}</DialogDescription>
         </DialogHeader>
         {"days" in selected && (
@@ -394,12 +399,6 @@ const SourceList = ({
           The map divides the provinces into five groups of similar size, from
           the lowest values to the highest.
         </p>
-        {selected.sources.map((item: Source) => (
-          <p key={item.sha256}>
-            {item.label}, file SHA-256
-            <code className="block text-xs break-all">{item.sha256}</code>
-          </p>
-        ))}
         <a
           className="w-fit underline underline-offset-4"
           href={`${repository}/blob/main/docs/demo.md`}

@@ -43,7 +43,8 @@ The page shows 337.2 kg.
 4. Divide the wage in rupiah by the unrounded mean price in rupiah per kilogram.
    Each year uses its own wage and prices.
 
-Open **Calculation and sources** to check the SHA-256 hashes of the files used for each question.
+Select **View calculation** to read the method for each question.
+To check the files used, compare them with the SHA-256 hashes in the MCP results or the [public files](#inspect-the-code).
 Publishers can update files at the same URLs.
 
 ## Query the public MCP server

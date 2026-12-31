@@ -6,7 +6,6 @@ export interface Source {
   label: string;
   format: string;
   url: string;
-  sha256: string;
   measure?: string;
   amount?: number;
 }

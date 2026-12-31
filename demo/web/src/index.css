@@ -10,7 +10,6 @@
 @theme inline {
   --font-heading: "Inter Variable", sans-serif;
   --font-sans: "Inter Variable", sans-serif;
-  --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
@@ -67,7 +66,6 @@
   --map-none: #e3e5e7;
   --chart-1: #e84422;
   --chart-2: #bdc5ca;
-  --chart-3: #a93218;
   --radius: 0.625rem;
 }
 
@@ -258,11 +256,7 @@ h1 {
   color: var(--muted-foreground);
 }
 .amount {
-  color: var(--foreground);
   white-space: nowrap;
-}
-.plot [aria-pressed="false"] .amount {
-  visibility: hidden;
 }
 .bar {
   width: 100%;
@@ -272,9 +266,8 @@ h1 {
 .plot [aria-pressed="true"] .bar {
   background: var(--chart-1);
 }
-.plot [aria-pressed="true"],
-.plot [aria-pressed="true"] .amount {
-  color: var(--chart-3);
+.plot [aria-pressed="true"] {
+  color: var(--foreground);
 }
 .sources {
   display: flex;
@@ -305,6 +298,22 @@ dd {
   text-decoration: underline;
   text-decoration-color: var(--input);
   text-underline-offset: 0.25rem;
+}
+@media (width < 48rem) {
+  .plot[data-dense="true"] {
+    height: 7.5rem;
+  }
+  .plot[data-dense="true"] .amount {
+    display: none;
+  }
+  .plot[data-dense="true"] .bar {
+    height: max(1px, calc((100% - 1.5rem) * var(--length)));
+  }
+}
+@media (width < 30rem) {
+  .plot[data-dense="true"] .century {
+    display: none;
+  }
 }
 @media (width >= 30rem) {
   .answer {
@@ -337,9 +346,6 @@ dd {
   }
   .plot button {
     font-size: 0.8125rem;
-  }
-  .plot [aria-pressed="false"] .amount {
-    visibility: visible;
   }
 }
 @media (width >= 64rem) {
