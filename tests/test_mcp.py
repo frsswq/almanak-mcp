@@ -8,17 +8,40 @@ import json
 import shlex
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+import duckdb
 import polars as pl
+from almanak_mcp_core import session
 from mcp import Client
+from mcp.server.mcpserver.exceptions import ToolError
 
 from almanak import open_vault
 from almanak.cli import main
 from almanak.mcp_server import create_server
+
+
+class DeadlineTests(unittest.TestCase):
+    def test_deadline_stops_a_query_and_keeps_the_connection(self):
+        class Db:
+            con = duckdb.connect()
+
+        db = Db()
+        self.addCleanup(db.con.close)
+        db.con.execute("SET threads = 1")
+        slow = "SELECT sum(hash(a.i * b.i)) FROM range({0}) a(i), range({0}) b(i)"
+        for timeout in (0.05, 0.2):
+            start = time.monotonic()
+            message = f"more than {timeout:g} seconds"
+            with self.assertRaisesRegex(ToolError, message), session(db, timeout) as cursor:
+                cursor.con.execute(slow.format(40_000)).fetchall()
+            self.assertLess(time.monotonic() - start, timeout + 1)
+            with session(db, 30) as cursor:
+                self.assertEqual(cursor.con.execute("SELECT 42").fetchone(), (42,))
 
 
 class ConfigTests(unittest.TestCase):
