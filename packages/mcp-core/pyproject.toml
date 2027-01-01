@@ -1,0 +1,11 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "almanak-mcp-core"
+version = "0.1.0"
+description = "Shared DuckDB execution and MCP tool registration for Almanak."
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["duckdb>=1.4", "mcp>=2.4", "polars>=1.20"]

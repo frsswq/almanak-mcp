@@ -3,7 +3,6 @@
 import hashlib
 import io
 import json
-import sys
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -275,15 +274,21 @@ def build_indicators(root: Path, regions: dict) -> dict:
     return result
 
 
-def write(name: str, data: dict) -> None:
-    Path(__file__).with_name(name).write_text(
+def write(name: str, data: dict, out_dir: Path | None = None) -> None:
+    target = (out_dir or Path(__file__).parent) / name
+    target.write_text(
         json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8"
     )
 
 
 if __name__ == "__main__":
-    curated = Path(sys.argv[1])
-    snapshot = build(curated)
-    indicators = build_indicators(curated, snapshot["regions"])
-    write("snapshot.json", snapshot)
-    write("indicators.json", indicators)
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("curated", type=Path)
+    parser.add_argument("--out-dir", type=Path, default=None)
+    args = parser.parse_args()
+    snapshot = build(args.curated)
+    indicators = build_indicators(args.curated, snapshot["regions"])
+    write("snapshot.json", snapshot, args.out_dir)
+    write("indicators.json", indicators, args.out_dir)

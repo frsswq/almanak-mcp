@@ -164,7 +164,7 @@ manifests:
             self.assertTrue(missing.is_error)
 
     async def test_export_collision_keeps_the_original_file(self):
-        with patch("almanak.mcp_server.uuid4") as uuid:
+        with patch("almanak_mcp_core.uuid4") as uuid:
             uuid.return_value.hex = "collision"
             async with Client(self.server) as client:
                 for fmt in ("csv", "parquet"):

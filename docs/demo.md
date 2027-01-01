@@ -102,23 +102,24 @@ The outlines are © [OpenStreetMap contributors](https://www.openstreetmap.org/c
 The page loads [the simple outlines](../demo/map.json) first and [the detailed outlines](../demo/map-detail.json) when a visitor zooms.
 Both outline files are available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 
-Run the tests from the repository root with Node.js 22.18 or later.
+Run the tests with [Bun](https://bun.sh/) 1.5 or later.
 They use the public snapshot and require no credentials.
 
 ```sh
-node --test demo/worker.test.mjs
+cd demo/web
+bun install --frozen-lockfile
+bun run test
 ```
 
-To build the site, use Node.js 26 and npm from the repository root.
+To check and build the site, run Bun from `demo/web`.
 The build writes the static site to `demo/web/dist`.
 The [Worker configuration](../demo/wrangler.jsonc) points to this directory.
 
 ```sh
 cd demo/web
-npm ci
-npm run check
-npm run build
-cd ../..
+bun --bun run check
+bun --bun run build
+bun --bun run deploy
 ```
 
 To rebuild the public files, use an approved local copy of the Indonesian tables.
@@ -129,7 +130,7 @@ For example, the first archive is `/path/to/raw/bkpm_investment/bkpm_2014_Q1.zip
 
 ```sh
 uv run python demo/snapshot.py /path/to/curated
-node --test demo/worker.test.mjs
+cd demo/web && bun run test
 ```
 
 To rebuild the map, also download the simplified and the full ADM1 GeoJSON files for Indonesia from geoBoundaries.
