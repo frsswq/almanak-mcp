@@ -21,13 +21,13 @@ import type { Filters, Question, Result, Source } from "./questions";
 import {
   cardUrl,
   foodOptions,
+  groupSourcesByPublisher,
   initialFilters,
   nearestYear,
   provinceOptions,
   questionGroups,
   rupiah,
   shareUrl,
-  sourceName,
   tabs,
   views,
   workbenchTabs,
@@ -196,20 +196,6 @@ const SourceLink = ({ item, text }: { item: Source; text: string }) => (
     <ArrowUpRight aria-hidden="true" className="size-3.5" />
   </a>
 );
-
-const groupSourcesByPublisher = (sources: Source[]) => {
-  const grouped = new Map<string, Source[]>();
-  for (const item of sources) {
-    const name = sourceName(item);
-    const list = grouped.get(name);
-    if (list) {
-      list.push(item);
-    } else {
-      grouped.set(name, [item]);
-    }
-  }
-  return [...grouped.entries()];
-};
 
 const SourceList = ({
   selected,

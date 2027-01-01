@@ -44,8 +44,8 @@
       "method": "Total foreign investment (PMA) that companies reported for the year, converted at the ministry's exchange rate. Provinces created in 2022 are counted in their original province, Papua or Papua Barat.",
       "build": {
         "type": "sum",
-        "table": "domains/bkpm_investment/realization_province_annual",
-        "select": "SELECT region_id, year, total_investasi_usd AS value, source_sha256, quarters_reported < 4 AS partial FROM facts WHERE status_penanaman_modal = 'PMA'",
+        "table": "bkpm_quarters",
+        "select": "SELECT region_id, year, foreign_usd AS value, source_sha256 FROM facts",
         "years": [2014, 2025],
         "hosts": ["data.bkpm.go.id"],
         "digits": 0
@@ -72,7 +72,7 @@
       "build": {
         "type": "sum",
         "table": "domains/sipongi_fires/burned_area_province",
-        "select": "SELECT region_id, year, burned_area_ha AS value, source_sha256, false AS partial FROM facts",
+        "select": "SELECT region_id, year, burned_area_ha AS value, source_sha256 FROM facts",
         "years": [2014, 2025],
         "hosts": ["opsroom.sipongidata.my.id"],
         "digits": 2
@@ -99,7 +99,7 @@
       "build": {
         "type": "sum",
         "table": "domains/kemnaker_labor/phk_layoffs",
-        "select": "SELECT region_id, year, layoffs_ytd AS value, source_sha256, false AS partial FROM facts WHERE month = 12",
+        "select": "SELECT region_id, year, layoffs_ytd AS value, source_sha256 FROM facts WHERE month = 12",
         "years": [2023, 2025],
         "hosts": ["satudata.kemnaker.go.id"],
         "digits": 0
@@ -128,7 +128,7 @@
       "build": {
         "type": "sum",
         "table": "domains/bp_tapera/flpp_by_geography",
-        "select": "SELECT region_id, year, units AS value, source_sha256, false AS partial FROM facts",
+        "select": "SELECT region_id, year, units AS value, source_sha256 FROM facts",
         "years": [2014, 2025],
         "hosts": ["opendata.tapera.go.id"],
         "digits": 0
@@ -155,7 +155,7 @@
       "build": {
         "type": "sum",
         "table": "domains/kemenkeu_djpk/tkdd_province",
-        "select": "SELECT region_id, year, realization_idr AS value, source_sha256, false AS partial FROM facts WHERE line_order = 0",
+        "select": "SELECT region_id, year, realization_idr AS value, source_sha256 FROM facts WHERE line_order = 0",
         "years": [2018, 2025],
         "hosts": ["djpk.kemenkeu.go.id"],
         "digits": 0
@@ -186,14 +186,14 @@
         "digits": 0,
         "numerator": {
           "table": "domains/bps_stats/qb_series",
-          "select": "SELECT region_id, year, value, source_sha256, false AS partial FROM facts WHERE var_id = 286 AND characteristic_code = '530' AND sub_period_code = '0' AND region_id IS NOT NULL AND value IS NOT NULL",
+          "select": "SELECT region_id, year, value, source_sha256 FROM facts WHERE var_id = 286 AND characteristic_code = '530' AND sub_period_code = '0' AND region_id IS NOT NULL AND value IS NOT NULL",
           "hosts": ["www.bps.go.id"],
           "sourceLabel": "Statistics Indonesia (BPS)",
           "sourceFormat": "JSON"
         },
         "denominator": {
           "table": "domains/bps_stats/csa_series",
-          "select": "SELECT region_id, year, value, source_sha256, false AS partial FROM facts WHERE table_id = 'V1ZSbFRUY3lTbFpEYTNsVWNGcDZjek53YkhsNFFUMDkjMyMwMDAw' AND variable_id = 'nzudy5elv7' AND region_id IS NOT NULL AND value IS NOT NULL",
+          "select": "SELECT region_id, year, value, source_sha256 FROM facts WHERE table_id = 'V1ZSbFRUY3lTbFpEYTNsVWNGcDZjek53YkhsNFFUMDkjMyMwMDAw' AND variable_id = 'nzudy5elv7' AND region_id IS NOT NULL AND value IS NOT NULL",
           "hosts": ["www.bps.go.id"],
           "sourceLabel": "Statistics Indonesia (BPS)",
           "sourceFormat": "JSON"
@@ -221,7 +221,7 @@
       "build": {
         "type": "sum",
         "table": "domains/bps_stats/sdmx_trade_series",
-        "select": "SELECT region_id, year, obs_value * 1000.0 AS value, source_sha256, false AS partial FROM facts WHERE flow_id = 'DF_IMTS_X_VAL_PROV_NOG' AND freq = 'A' AND region_id IS NOT NULL AND obs_value IS NOT NULL",
+        "select": "SELECT region_id, year, obs_value * 1000.0 AS value, source_sha256 FROM facts WHERE flow_id = 'DF_IMTS_X_VAL_PROV_NOG' AND freq = 'A' AND region_id IS NOT NULL AND obs_value IS NOT NULL",
         "years": [2016, 2025],
         "hosts": ["sdmx-data.apps.bps.go.id"],
         "digits": 0
@@ -270,14 +270,15 @@
       "example": "How many domestic-content (TKDN) certificates were issued in {place} in {year}?",
       "sqlView": "tkdn_certificates",
       "sourceLabel": "Ministry of Industry",
-      "sourceFormat": "XLSX",
+      "sourceFormat": "CSV",
       "emptyNote": "No domestic-content certificates were recorded for this province in this year.",
       "shortEmpty": "No certificates recorded in {year}",
       "method": "Count of active local-content (TKDN) certificates issued by the Ministry of Industry by producer province. Provinces created in 2022 are counted in Papua or Papua Barat.",
       "build": {
         "type": "sum",
         "table": "domains/kemenperin_tkdn/certificates",
-        "select": "SELECT region_id, year, 1 AS value, source_sha256, false AS partial FROM facts WHERE region_id IS NOT NULL",
+        "citeYearForMissing": true,
+        "select": "SELECT region_id, year, 1 AS value, source_sha256 FROM facts WHERE region_id IS NOT NULL",
         "years": [2024, 2026],
         "hosts": ["tkdn.kemenperin.go.id"],
         "digits": 0
@@ -307,15 +308,15 @@
         "years": [2014, 2025],
         "digits": 0,
         "numerator": {
-          "table": "domains/bkpm_investment/realization_province_annual",
-          "select": "SELECT region_id, year, total_investasi_idr AS value, source_sha256, quarters_reported < 4 AS partial FROM facts WHERE total_investasi_idr IS NOT NULL",
+          "table": "bkpm_quarters",
+          "select": "SELECT region_id, year, investment_idr AS value, source_sha256 FROM facts",
           "hosts": ["data.bkpm.go.id"],
           "sourceLabel": "Ministry of Investment",
           "sourceFormat": "ZIP"
         },
         "denominator": {
-          "table": "domains/bkpm_investment/realization_province_annual",
-          "select": "SELECT region_id, year, total_tki_workers AS value, source_sha256, quarters_reported < 4 AS partial FROM facts WHERE total_tki_workers IS NOT NULL",
+          "table": "bkpm_quarters",
+          "select": "SELECT region_id, year, workers AS value, source_sha256 FROM facts",
           "hosts": ["data.bkpm.go.id"],
           "sourceLabel": "Ministry of Investment",
           "sourceFormat": "ZIP"
@@ -347,14 +348,14 @@
         "digits": 1,
         "numerator": {
           "table": "domains/kemnaker_labor/phk_layoffs",
-          "select": "SELECT region_id, year, layoffs_ytd AS value, source_sha256, false AS partial FROM facts WHERE month = 12",
+          "select": "SELECT region_id, year, layoffs_ytd AS value, source_sha256 FROM facts WHERE month = 12",
           "hosts": ["satudata.kemnaker.go.id"],
           "sourceLabel": "Ministry of Manpower",
           "sourceFormat": "XLSX"
         },
         "denominator": {
           "table": "domains/kemnaker_labor/wlkp_filings",
-          "select": "SELECT region_id, year, total_count AS value, source_sha256, false AS partial FROM facts WHERE filing_type = 'WLKP_PERUSAHAAN' AND month = 12",
+          "select": "SELECT region_id, year, total_count AS value, source_sha256 FROM facts WHERE filing_type = 'WLKP_PERUSAHAAN' AND month = 12",
           "hosts": ["satudata.kemnaker.go.id"],
           "sourceLabel": "Ministry of Manpower",
           "sourceFormat": "XLSX"
@@ -382,7 +383,7 @@
       "build": {
         "type": "direct",
         "table": "domains/bps_stats/qb_series",
-        "select": "SELECT region_id, year, value, source_sha256, false AS partial FROM facts WHERE var_id = 543 AND characteristic_code = '0' AND sub_period_code = '190' AND region_id IS NOT NULL AND value IS NOT NULL",
+        "select": "SELECT region_id, year, value, source_sha256 FROM facts WHERE var_id = 543 AND characteristic_code = '0' AND sub_period_code = '190' AND region_id IS NOT NULL AND value IS NOT NULL",
         "years": [2015, 2026],
         "hosts": ["www.bps.go.id"],
         "digits": 2
@@ -409,7 +410,7 @@
       "build": {
         "type": "direct",
         "table": "domains/bps_stats/qb_series",
-        "select": "SELECT region_id, year, value, source_sha256, false AS partial FROM facts WHERE var_id = 192 AND characteristic_code = '434' AND sub_period_code = '61' AND region_id IS NOT NULL AND value IS NOT NULL",
+        "select": "SELECT region_id, year, value, source_sha256 FROM facts WHERE var_id = 192 AND characteristic_code = '434' AND sub_period_code = '61' AND region_id IS NOT NULL AND value IS NOT NULL",
         "years": [2015, 2026],
         "hosts": ["www.bps.go.id"],
         "digits": 2
@@ -440,14 +441,14 @@
         "digits": 0,
         "numerator": {
           "table": "domains/kemenkeu_djpk/tkdd_province",
-          "select": "SELECT region_id, year, realization_idr AS value, source_sha256, false AS partial FROM facts WHERE line_order = 0",
+          "select": "SELECT region_id, year, realization_idr AS value, source_sha256 FROM facts WHERE line_order = 0",
           "hosts": ["djpk.kemenkeu.go.id"],
           "sourceLabel": "Ministry of Finance, DJPK",
           "sourceFormat": "XML"
         },
         "denominator": {
           "table": "domains/bps_stats/csa_series",
-          "select": "SELECT region_id, year, value, source_sha256, false AS partial FROM facts WHERE table_id = 'V1ZSbFRUY3lTbFpEYTNsVWNGcDZjek53YkhsNFFUMDkjMyMwMDAw' AND variable_id = 'nzudy5elv7' AND region_id IS NOT NULL AND value IS NOT NULL",
+          "select": "SELECT region_id, year, value, source_sha256 FROM facts WHERE table_id = 'V1ZSbFRUY3lTbFpEYTNsVWNGcDZjek53YkhsNFFUMDkjMyMwMDAw' AND variable_id = 'nzudy5elv7' AND region_id IS NOT NULL AND value IS NOT NULL",
           "hosts": ["www.bps.go.id"],
           "sourceLabel": "Statistics Indonesia (BPS)",
           "sourceFormat": "JSON"
@@ -479,14 +480,14 @@
         "digits": 1,
         "numerator": {
           "table": "domains/kemenkeu_djpk/apbd_province",
-          "select": "SELECT region_id, year, realization_idr AS value, source_sha256, false AS partial FROM facts WHERE account_name = 'PAD' AND realization_idr IS NOT NULL",
+          "select": "SELECT region_id, year, realization_idr AS value, source_sha256 FROM facts WHERE account_name = 'PAD' AND realization_idr IS NOT NULL",
           "hosts": ["djpk.kemenkeu.go.id"],
           "sourceLabel": "Ministry of Finance, DJPK",
           "sourceFormat": "XML"
         },
         "denominator": {
           "table": "domains/kemenkeu_djpk/apbd_province",
-          "select": "SELECT region_id, year, realization_idr AS value, source_sha256, false AS partial FROM facts WHERE account_name = 'Pendapatan Daerah' AND realization_idr IS NOT NULL",
+          "select": "SELECT region_id, year, realization_idr AS value, source_sha256 FROM facts WHERE account_name = 'Pendapatan Daerah' AND realization_idr IS NOT NULL",
           "hosts": ["djpk.kemenkeu.go.id"],
           "sourceLabel": "Ministry of Finance, DJPK",
           "sourceFormat": "XML"
@@ -514,7 +515,7 @@
       "build": {
         "type": "direct",
         "table": "domains/bps_stats/qb_series",
-        "select": "SELECT region_id, year, value, source_sha256, false AS partial FROM facts WHERE var_id = 2207 AND characteristic_code = '0' AND sub_period_code = '0' AND region_id IS NOT NULL AND value IS NOT NULL",
+        "select": "SELECT region_id, year, value, source_sha256 FROM facts WHERE var_id = 2207 AND characteristic_code = '0' AND sub_period_code = '0' AND region_id IS NOT NULL AND value IS NOT NULL",
         "years": [2020, 2026],
         "hosts": ["www.bps.go.id"],
         "digits": 2
@@ -541,7 +542,7 @@
       "build": {
         "type": "direct",
         "table": "domains/bps_stats/qb_series",
-        "select": "SELECT region_id, year, value, source_sha256, false AS partial FROM facts WHERE var_id = 2279 AND characteristic_code = '0' AND sub_period_code = '0' AND region_id IS NOT NULL AND value IS NOT NULL",
+        "select": "SELECT region_id, year, value, source_sha256 FROM facts WHERE var_id = 2279 AND characteristic_code = '0' AND sub_period_code = '0' AND region_id IS NOT NULL AND value IS NOT NULL",
         "years": [2022, 2026],
         "hosts": ["www.bps.go.id"],
         "digits": 2
@@ -563,7 +564,7 @@
       "example": "How many registered hospitals per 100,000 people did {place} have in {year}?",
       "sqlView": "hospitals_per_100k",
       "sourceLabel": "Ministry of Health (SIRS)",
-      "sourceFormat": "HTML",
+      "sourceFormat": "JSON",
       "method": "Registered hospitals from the Ministry of Health (SIRS) divided by BPS provincial population, multiplied by 100,000. Provinces created in 2022 are summed into Papua or Papua Barat before dividing.",
       "build": {
         "type": "ratio",
@@ -572,14 +573,14 @@
         "digits": 2,
         "numerator": {
           "table": "domains/kemenkes_hospitals/province_totals",
-          "select": "SELECT region_id, year, hospital_count AS value, source_sha256, false AS partial FROM facts WHERE region_id IS NOT NULL AND hospital_count IS NOT NULL",
+          "select": "SELECT region_id, year, hospital_count AS value, source_sha256 FROM facts WHERE region_id IS NOT NULL AND hospital_count IS NOT NULL",
           "hosts": ["sirs.kemkes.go.id"],
           "sourceLabel": "Ministry of Health (SIRS)",
-          "sourceFormat": "HTML"
+          "sourceFormat": "JSON"
         },
         "denominator": {
           "table": "domains/bps_stats/csa_series",
-          "select": "SELECT region_id, year, value, source_sha256, false AS partial FROM facts WHERE table_id = 'V1ZSbFRUY3lTbFpEYTNsVWNGcDZjek53YkhsNFFUMDkjMyMwMDAw' AND variable_id = 'nzudy5elv7' AND region_id IS NOT NULL AND value IS NOT NULL",
+          "select": "SELECT region_id, year, value, source_sha256 FROM facts WHERE table_id = 'V1ZSbFRUY3lTbFpEYTNsVWNGcDZjek53YkhsNFFUMDkjMyMwMDAw' AND variable_id = 'nzudy5elv7' AND region_id IS NOT NULL AND value IS NOT NULL",
           "hosts": ["www.bps.go.id"],
           "sourceLabel": "Statistics Indonesia (BPS)",
           "sourceFormat": "JSON"
@@ -611,14 +612,14 @@
         "digits": 2,
         "numerator": {
           "table": "domains/pddikti_higher_ed/provincial_breakdowns",
-          "select": "SELECT region_id, year, value, source_sha256, false AS partial FROM facts WHERE metric = 'dropouts' AND breakdown = 'total' AND region_id IS NOT NULL AND value IS NOT NULL",
+          "select": "SELECT region_id, year, value, source_sha256 FROM facts WHERE metric = 'dropouts' AND breakdown = 'total' AND region_id IS NOT NULL AND value IS NOT NULL",
           "hosts": ["www.dropbox.com", "drive.usercontent.google.com"],
           "sourceLabel": "PDDikti Higher Education",
           "sourceFormat": "PDF"
         },
         "denominator": {
           "table": "domains/pddikti_higher_ed/provincial_breakdowns",
-          "select": "SELECT region_id, year, value, source_sha256, false AS partial FROM facts WHERE metric = 'students' AND breakdown = 'total' AND region_id IS NOT NULL AND value IS NOT NULL",
+          "select": "SELECT region_id, year, value, source_sha256 FROM facts WHERE metric = 'students' AND breakdown = 'total' AND region_id IS NOT NULL AND value IS NOT NULL",
           "hosts": ["www.dropbox.com", "drive.usercontent.google.com"],
           "sourceLabel": "PDDikti Higher Education",
           "sourceFormat": "PDF"
@@ -652,14 +653,14 @@
         "digits": 1,
         "numerator": {
           "table": "domains/bp_tapera/flpp_by_geography",
-          "select": "SELECT region_id, year, units AS value, source_sha256, false AS partial FROM facts",
+          "select": "SELECT region_id, year, units AS value, source_sha256 FROM facts",
           "hosts": ["opendata.tapera.go.id"],
           "sourceLabel": "BP Tapera",
           "sourceFormat": "CSV"
         },
         "denominator": {
           "table": "domains/bps_stats/csa_series",
-          "select": "SELECT region_id, year, value, source_sha256, false AS partial FROM facts WHERE table_id = 'V1ZSbFRUY3lTbFpEYTNsVWNGcDZjek53YkhsNFFUMDkjMyMwMDAw' AND variable_id = 'nzudy5elv7' AND region_id IS NOT NULL AND value IS NOT NULL",
+          "select": "SELECT region_id, year, value, source_sha256 FROM facts WHERE table_id = 'V1ZSbFRUY3lTbFpEYTNsVWNGcDZjek53YkhsNFFUMDkjMyMwMDAw' AND variable_id = 'nzudy5elv7' AND region_id IS NOT NULL AND value IS NOT NULL",
           "hosts": ["www.bps.go.id"],
           "sourceLabel": "Statistics Indonesia (BPS)",
           "sourceFormat": "JSON"
@@ -687,7 +688,7 @@
       "build": {
         "type": "sum",
         "table": "domains/kementan_crops/commodity_province_annual",
-        "select": "SELECT region_id, year, value, source_sha256, false AS partial FROM facts WHERE commodity_name = 'Padi' AND indicator_name = 'Produksi' AND region_id IS NOT NULL AND value IS NOT NULL",
+        "select": "SELECT region_id, year, value, source_sha256 FROM facts WHERE commodity_name = 'Padi' AND indicator_name = 'Produksi' AND region_id IS NOT NULL AND value IS NOT NULL",
         "years": [2021, 2025],
         "hosts": ["bdsp2.pertanian.go.id"],
         "digits": 0
@@ -716,7 +717,7 @@
       "build": {
         "type": "sum",
         "table": "domains/kkp_fisheries/static_observations",
-        "select": "SELECT region_id, year, value * 1000.0 AS value, source_sha256, false AS partial FROM facts WHERE table_id = 160 AND region_id IS NOT NULL AND value IS NOT NULL",
+        "select": "SELECT region_id, year, value * 1000.0 AS value, source_sha256 FROM facts WHERE table_id = 160 AND region_id IS NOT NULL AND value IS NOT NULL",
         "years": [2019, 2025],
         "hosts": ["portaldata.kkp.go.id"],
         "digits": 0
@@ -749,14 +750,14 @@
         "digits": 1,
         "numerator": {
           "table": "domains/kemendes_village/province_index",
-          "select": "SELECT region_id, year, villages_mandiri AS value, source_sha256, false AS partial FROM facts WHERE region_id IS NOT NULL AND villages_mandiri IS NOT NULL",
+          "select": "SELECT region_id, year, villages_mandiri AS value, source_sha256 FROM facts WHERE region_id IS NOT NULL AND villages_mandiri IS NOT NULL",
           "hosts": ["sid.kemendesa.go.id"],
           "sourceLabel": "Ministry of Villages",
           "sourceFormat": "JSON"
         },
         "denominator": {
           "table": "domains/kemendes_village/province_index",
-          "select": "SELECT region_id, year, villages_total AS value, source_sha256, false AS partial FROM facts WHERE region_id IS NOT NULL AND villages_total IS NOT NULL",
+          "select": "SELECT region_id, year, villages_total AS value, source_sha256 FROM facts WHERE region_id IS NOT NULL AND villages_total IS NOT NULL",
           "hosts": ["sid.kemendesa.go.id"],
           "sourceLabel": "Ministry of Villages",
           "sourceFormat": "JSON"
@@ -779,7 +780,7 @@
       "example": "What share of municipal waste was formally managed in {place} in {year}?",
       "sqlView": "waste_managed",
       "sourceLabel": "Ministry of Environment (SIPSN)",
-      "sourceFormat": "XLSX",
+      "sourceFormat": "HTML",
       "method": "Tonnage-weighted share of municipal solid waste formally managed across regencies and cities reporting to the Ministry of Environment (SIPSN). Provinces created in 2022 are combined into Papua or Papua Barat weighted by daily waste tonnage.",
       "build": {
         "type": "ratio",
@@ -788,17 +789,17 @@
         "digits": 1,
         "numerator": {
           "table": "domains/klh_waste/municipal_waste",
-          "select": "SELECT region_id, year, generated_tonnes_day * managed_pct AS value, source_sha256, false AS partial FROM facts WHERE region_id IS NOT NULL AND generated_tonnes_day > 0 AND managed_pct BETWEEN 0 AND 100",
+          "select": "SELECT region_id, year, generated_tonnes_day * managed_pct AS value, source_sha256 FROM facts WHERE region_id IS NOT NULL AND generated_tonnes_day > 0 AND managed_pct BETWEEN 0 AND 100",
           "hosts": ["sampahnasional.kemenlh.go.id"],
           "sourceLabel": "Ministry of Environment (SIPSN)",
-          "sourceFormat": "XLSX"
+          "sourceFormat": "HTML"
         },
         "denominator": {
           "table": "domains/klh_waste/municipal_waste",
-          "select": "SELECT region_id, year, generated_tonnes_day AS value, source_sha256, false AS partial FROM facts WHERE region_id IS NOT NULL AND generated_tonnes_day > 0 AND managed_pct BETWEEN 0 AND 100",
+          "select": "SELECT region_id, year, generated_tonnes_day AS value, source_sha256 FROM facts WHERE region_id IS NOT NULL AND generated_tonnes_day > 0 AND managed_pct BETWEEN 0 AND 100",
           "hosts": ["sampahnasional.kemenlh.go.id"],
           "sourceLabel": "Ministry of Environment (SIPSN)",
-          "sourceFormat": "XLSX"
+          "sourceFormat": "HTML"
         }
       }
     }

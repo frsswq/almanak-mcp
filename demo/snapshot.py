@@ -1,9 +1,13 @@
 """Build public snapshot and indicator files from an approved local Almanak vault."""
 
+import hashlib
+import io
 import json
 import sys
+from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
+from zipfile import ZipFile
 
 import duckdb
 
@@ -79,27 +83,84 @@ def _register_sources(
         idx = index.setdefault(sha, len(catalog))
         if idx == len(catalog):
             catalog.append([sha, url, side["sourceLabel"], side["sourceFormat"]])
-        elif catalog[idx][1] != url:
-            raise ValueError(f"Conflicting URL for SHA {sha}")
+        elif catalog[idx][1:] != [url, side["sourceLabel"], side["sourceFormat"]]:
+            raise ValueError(f"Conflicting source metadata for SHA {sha}")
         ids.append(idx)
     return ids
 
 
+def _load_bkpm_quarters(con: duckdb.DuckDBPyConnection, root: Path, years: list[int]) -> None:
+    """Keep zero reports, original precision and one source per quarter."""
+    granular = root / "domains/bkpm_investment/realization_granular.parquet"
+    con.read_parquet(str(granular)).create_view("bkpm_codes")
+    con.execute("""
+        CREATE TEMP TABLE province_codes AS
+        SELECT province_raw, min(region_id) AS region_id FROM bkpm_codes
+        GROUP BY province_raw HAVING count(DISTINCT region_id) = 1
+    """)
+    con.execute("""
+        CREATE TEMP TABLE bkpm_quarters (
+            region_id VARCHAR NOT NULL, year INTEGER, source_sha256 VARCHAR,
+            foreign_usd DECIMAL(38,19) NOT NULL, investment_idr DECIMAL(38,18) NOT NULL,
+            workers BIGINT NOT NULL, PRIMARY KEY (region_id, year, source_sha256)
+        )
+    """)
+    archives = con.execute("""
+        SELECT rel_path, source_sha256 FROM sources WHERE source_type = 'bkpm_quarterly_zip'
+    """).fetchall()
+    hashes = dict(archives)
+    for year in years:
+        for quarter in range(1, 5):
+            rel = f"bkpm_investment/bkpm_{year}_Q{quarter}.zip"
+            archive = (root.parent / "raw" / rel).read_bytes()
+            sha = hashlib.sha256(archive).hexdigest()
+            if hashes.get(rel) != sha:
+                raise ValueError(f"Missing or incorrect source hash for {rel}")
+            with ZipFile(io.BytesIO(archive)) as z:
+                members = [name for name in z.namelist() if name.lower().endswith(".csv")]
+                if len(members) != 1:
+                    raise ValueError(f"Expected one CSV in {rel}")
+                con.read_csv(io.BytesIO(z.read(members[0])), all_varchar=True).create_view(
+                    "bkpm_csv", replace=True
+                )
+            con.execute(
+                """
+                INSERT INTO bkpm_quarters
+                SELECT region_id, ?, ?,
+                       sum(CASE WHEN status_penanaman_modal = 'PMA'
+                                THEN investasi_us_ribu::DECIMAL(38,19) ELSE 0 END) * 1000,
+                       sum(investasi_rp_juta::DECIMAL(38,18)) * 1000000,
+                       sum(tki::BIGINT)
+                FROM bkpm_csv LEFT JOIN province_codes ON provinsi = province_raw
+                WHERE CASE
+                    WHEN periode = ? AND status_penanaman_modal IN ('PMA', 'PMDN')
+                         AND investasi_us_ribu IS NOT NULL AND investasi_rp_juta IS NOT NULL
+                         AND tki IS NOT NULL THEN true
+                    ELSE error('Invalid BKPM record in ' || ?)
+                END
+                GROUP BY region_id
+                """,
+                [year, sha, f"{year} - Triwulan {quarter}", rel],
+            )
+
+
 def _query_side(
     con: duckdb.DuckDBPyConnection, root: Path, side: dict, years: list[int], direct: bool
-) -> dict[tuple[str, int], tuple[float, bool, list[list[str]]]]:
+) -> dict[tuple[str, int], tuple[float | Decimal, list[list[str]]]]:
     """Read one value for each province and year.
 
     Direct figures cannot be added, so leave out the four provinces created in Papua in 2022.
     Add all other figures to the original province.
     """
     table = side["table"]
-    con.read_parquet(str(root / f"{table}.parquet")).create_view("facts", replace=True)
+    if table == "bkpm_quarters":
+        con.table(table).create_view("facts", replace=True)
+    else:
+        con.read_parquet(str(root / f"{table}.parquet")).create_view("facts", replace=True)
     original = """CASE WHEN NOT r.is_post_2022_papua THEN f.region_id
                        WHEN f.region_id = '9200' THEN '9100' ELSE '9400' END"""
     sql = f"""
         SELECT {"f.region_id" if direct else original} AS code, f.year, sum(f.value), count(*),
-               bool_or(f.partial),
                count(*) FILTER (
                  WHERE f.value IS NULL OR r.region_id IS NULL {"" if direct else "OR f.value < 0"}
                ),
@@ -112,11 +173,11 @@ def _query_side(
         GROUP BY 1, 2
         ORDER BY 1, 2
     """
-    out: dict[tuple[str, int], tuple[float, bool, list[list[str]]]] = {}
-    for code, year, value, count, partial, invalid, sources in con.execute(sql, [years]).fetchall():
-        if invalid or (direct and count != 1):
+    out = {}
+    for code, year, value, count, invalid, sources in con.execute(sql, [years]).fetchall():
+        if invalid or (direct and count != 1) or (table == "bkpm_quarters" and len(sources) != 4):
             raise ValueError(f"Check {count} rows in {table} for {code}/{year}")
-        out[(code, int(year))] = (float(value), bool(partial), sources)
+        out[(code, int(year))] = (value if table == "bkpm_quarters" else float(value), sources)
     return out
 
 
@@ -143,6 +204,14 @@ def build_indicators(root: Path, regions: dict) -> dict:
     con = duckdb.connect(config={"threads": 1})
     con.read_parquet(str(root / "dimensions/dim_region_bps.parquet")).create_view("regions")
     con.read_parquet(str(root / "manifests/source_manifest.parquet")).create_view("sources")
+    investment_years = set()
+    for item in registry["questions"]:
+        spec = item.get("build", {})
+        if spec.get("numerator", spec).get("table") == "bkpm_quarters":
+            start, end = spec["years"]
+            investment_years.update(range(start, end + 1))
+    if investment_years:
+        _load_bkpm_quarters(con, root, sorted(investment_years))
 
     source_catalog: list[list[str]] = []
     source_index: dict[str, int] = {}
@@ -160,7 +229,6 @@ def build_indicators(root: Path, regions: dict) -> dict:
             code: {year: None for year in years} for code in region_codes
         }
         per_year_sources: dict[int, dict[str, list[int]]] = {}
-        partial: list[list[object]] = []
 
         if spec["type"] == "ratio":
             sides = [spec["numerator"], spec["denominator"]]
@@ -181,19 +249,28 @@ def build_indicators(root: Path, regions: dict) -> dict:
                 idx
                 for side, part in zip(sides, parts)
                 for idx in _register_sources(
-                    source_catalog, source_index, part[2], side, f"{name}/{code}/{year}"
+                    source_catalog, source_index, part[1], side, f"{name}/{code}/{year}"
                 )
             ]
             per_year_sources.setdefault(year, {})[code] = list(dict.fromkeys(ids))
-            value = row[0] if len(parts) == 1 else row[0] * float(spec["scale"]) / parts[1][0]
+            value = row[0] if len(parts) == 1 else row[0] * spec["scale"] / parts[1][0]
             series[code][year] = round(value, digits)
-            if any(part[1] for part in parts):
-                partial.append([code, year])
+
+        if sides[0]["table"] == "bkpm_quarters" and any(
+            len(per_year_sources.get(year, {})) != len(regions) for year in years
+        ):
+            raise ValueError(f"Incomplete investment data for {name}")
+        if spec.get("citeYearForMissing"):
+            for by_code in per_year_sources.values():
+                # Absence can only be checked against all certificate files for the year.
+                all_ids = sorted({idx for ids in by_code.values() for idx in ids})
+                for code in region_codes:
+                    by_code.setdefault(code, all_ids)
 
         compacted = _compact_year_sources(per_year_sources, years)
         if set(compacted) != set(years) or set(series) != set(regions):
             raise ValueError(f"Incomplete {name} data")
-        result[name] = {"sources": compacted, "series": series, "partial": partial}
+        result[name] = {"sources": compacted, "series": series}
 
     return result
 
@@ -207,5 +284,6 @@ def write(name: str, data: dict) -> None:
 if __name__ == "__main__":
     curated = Path(sys.argv[1])
     snapshot = build(curated)
+    indicators = build_indicators(curated, snapshot["regions"])
     write("snapshot.json", snapshot)
-    write("indicators.json", build_indicators(curated, snapshot["regions"]))
+    write("indicators.json", indicators)

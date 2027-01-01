@@ -158,6 +158,57 @@ test("National totals match the source tables", () => {
   assert.equal(total("transfers", 2025), 786949090000000);
 });
 
+test("Investment totals use all four quarterly files and round only once", async () => {
+  const { groupSourcesByPublisher } = await import("./web/src/questions.ts");
+  const archives = new Set();
+  for (const year of yearsFor("investment")) {
+    const { all } = answer({ question: "investment", province: "5100", year });
+    const jobs = answer({ question: "investment_per_job", province: "5100", year });
+    const hashes = new Set(all[0].sources.map((s) => s.sha256));
+    assert.equal(hashes.size, 4);
+    for (const sha of hashes) {
+      assert.ok(!archives.has(sha));
+      archives.add(sha);
+    }
+    for (const point of [...all, ...jobs.all]) {
+      assert.equal(point.note, undefined);
+      assert.notEqual(point.value, null);
+      assert.deepEqual(new Set(point.sources.map((s) => s.sha256)), hashes);
+    }
+    const grouped = groupSourcesByPublisher([...all[0].sources, ...all[1].sources]);
+    assert.equal(grouped.length, 1);
+    assert.equal(grouped[0][1].length, 4);
+  }
+  // Recomputed from the 2025 quarterly CSVs before rounding to whole dollars.
+  assert.equal(indicators.investment.series["5100"][2025], 1_600_282_321);
+  assert.equal(indicators.investment.series["6500"][2025], 991_856_262);
+});
+
+test("Source formats match the files and empty certificate results cite the year", () => {
+  const formats = new Map([
+    ["Ministry of Industry", "CSV"],
+    ["Ministry of Health (SIRS)", "JSON"],
+    ["Ministry of Environment (SIPSN)", "HTML"],
+  ]);
+  for (const { source, format } of Object.values(statistics)) {
+    if (formats.has(source)) assert.equal(format, formats.get(source));
+  }
+  for (const { label, format } of publicTables().sources) {
+    if (formats.has(label)) assert.equal(format, formats.get(label));
+  }
+  let missing = 0;
+  for (const year of yearsFor("tkdn_certificates")) {
+    const { all, ranking } = answer({ question: "tkdn_certificates", province: "1500", year });
+    const files = new Set(ranking.flatMap((row) => row.sources.map((s) => s.sha256)));
+    assert.ok(files.size > 0);
+    for (const row of all.filter((point) => point.value === null)) {
+      missing++;
+      assert.deepEqual(new Set(row.sources.map((s) => s.sha256)), files);
+    }
+  }
+  assert.equal(missing, 10);
+});
+
 test("MCP answers all registered statistics and reports missing figures", async () => {
   const call = async (name, args) =>
     (await rpc("tools/call", { name, arguments: args })).result;

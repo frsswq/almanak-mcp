@@ -5,6 +5,7 @@ import {
   nearestYear,
   parseShareState,
   safeProvince,
+  sourceName,
 } from "../../meta.mjs";
 import type { answer, statistics } from "../../model.mjs";
 import {
@@ -17,7 +18,7 @@ import {
   yearsFor,
 } from "../../model.mjs";
 
-export { nearestYear, sourceName } from "../../meta.mjs";
+export { nearestYear } from "../../meta.mjs";
 
 export type Result = ReturnType<typeof answer>;
 export interface Source {
@@ -28,6 +29,21 @@ export interface Source {
   measure?: string;
   amount?: number;
 }
+export const groupSourcesByPublisher = (sources: Source[]) => {
+  const grouped = new Map<string, Source[]>();
+  const files = new Map(sources.map((item) => [item.sha256, item]));
+  for (const item of files.values()) {
+    const name = sourceName(item);
+    const list = grouped.get(name);
+    if (list) {
+      list.push(item);
+    } else {
+      grouped.set(name, [item]);
+    }
+  }
+  return [...grouped.entries()];
+};
+
 export type Statistic = Extract<keyof typeof statistics, string>;
 export type Question = string;
 export type Mode = "map" | "compare" | "sql" | "mcp" | "about";

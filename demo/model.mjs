@@ -173,9 +173,6 @@ const yearsByQuestion = {
     indicatorIds.map((id) => [id, Object.keys(indicators[id].sources).map(Number)]),
   ),
 };
-const partialSets = Object.fromEntries(
-  indicatorIds.map((id) => [id, new Set(indicators[id].partial.map(([c, y]) => `${c}:${y}`))]),
-);
 
 const invalidQuestionMessage = `Choose a question from: ${questions.join(", ")}.`;
 
@@ -197,9 +194,7 @@ function statistic(question, code, year) {
   const note =
     value === null
       ? (spec.emptyNote ?? "The source has no full-year figure for this province.")
-      : partialSets[question].has(`${code}:${year}`)
-        ? "The source has figures for only three quarters of this year."
-        : undefined;
+      : undefined;
   return {
     code,
     province: provinces[code],

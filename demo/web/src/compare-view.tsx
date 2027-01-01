@@ -13,11 +13,11 @@ import {
   allQuestions,
   cardUrl,
   foodOptions,
+  groupSourcesByPublisher,
   nearestYear,
   provinceOptions,
   questionGroups,
   shareUrl,
-  sourceName,
   views,
 } from "./questions";
 import { ScatterPlot } from "./scatter-plot";
@@ -55,9 +55,34 @@ const Figure = ({ row }: { row: Row }) => {
 const withoutUnit = (label: string) =>
   label.replace(/ \((?:IDR|USD|%)\)$/u, "");
 
-const publishers = (sources: Source[]) => [
-  ...new Map(sources.map((item) => [sourceName(item), item])).values(),
-];
+const SourceLinks = ({ sources }: { sources: Source[] }) => (
+  <div className="flex flex-wrap gap-4">
+    {groupSourcesByPublisher(sources).map(([publisher, files]) => (
+      <div className="flex items-center gap-2" key={publisher}>
+        {files.length > 1 && publisher}
+        {files.map((item, index) => (
+          <a
+            key={item.sha256}
+            className="source"
+            href={item.url}
+            target="_blank"
+            rel="noreferrer"
+            title={`${item.format} file`}
+          >
+            {files.length > 1 ? (
+              <>
+                <span className="sr-only">{publisher} file </span>
+                {index + 1}
+              </>
+            ) : (
+              publisher
+            )}
+          </a>
+        ))}
+      </div>
+    ))}
+  </div>
+);
 
 const ProvinceTable = ({
   filters,
@@ -164,20 +189,12 @@ const ProvinceTable = ({
                         </td>
                       )}
                       <td onClick={(event) => event.stopPropagation()}>
-                        <div className="flex gap-4">
-                          {publishers(row.selected.sources).map((item) => (
-                            <a
-                              key={item.sha256}
-                              className="source"
-                              href={item.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              title={`${item.format} file`}
-                            >
-                              {sourceName(item)}
-                            </a>
-                          ))}
-                        </div>
+                        <SourceLinks
+                          sources={[
+                            ...row.selected.sources,
+                            ...(other?.selected.sources ?? []),
+                          ]}
+                        />
                       </td>
                     </tr>
                   );

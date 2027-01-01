@@ -34,7 +34,10 @@ The food question leaves out the new provinces.
 
 The ministry has no December 2024 layoff figure for Papua or Papua Barat.
 The map shows "No data" for these provinces.
-The 2020 investment total for Sulawesi Barat covers three quarters.
+Both investment statistics use all four quarterly BKPM files for each year.
+The first quarter of 2020 reports zero foreign investment in Sulawesi Barat.
+The calculation keeps zero entries and rounds only the annual result.
+If a province has no domestic-content certificates, the result links to all certificate files for that year.
 
 The map puts the provinces into five groups of similar size, from the lowest values to the highest.
 Provinces with the same value are always in the same group.
@@ -120,6 +123,9 @@ cd ../..
 
 To rebuild the public files, use an approved local copy of the Indonesian tables.
 The path must contain the `dimensions`, `domains`, and `manifests` directories.
+Keep the original quarterly BKPM archives for 2014-2025 in `raw/bkpm_investment/` next to `curated/`.
+The builder checks each ZIP file against the source manifest before it reads the amounts.
+For example, the first archive is `/path/to/raw/bkpm_investment/bkpm_2014_Q1.zip`.
 
 ```sh
 uv run python demo/snapshot.py /path/to/curated
