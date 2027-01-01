@@ -19,16 +19,17 @@ const selection = {
   year: { type: "integer", enum: years },
 };
 const statisticIds = Object.keys(statistics);
+const statisticSummary = Object.entries(statistics)
+  .map(([id, s]) => {
+    const yrs = yearsFor(id);
+    const span = yrs.length === 1 ? `${yrs[0]}` : `${yrs[0]}-${yrs.at(-1)}`;
+    return `${id} (${s.unit}, ${span})`;
+  })
+  .join("; ");
 const statistic = {
   type: "string",
   enum: statisticIds,
-  description: Object.entries(statistics)
-    .map(([id, s]) => {
-      const yrs = yearsFor(id);
-      const span = yrs.length === 1 ? `${yrs[0]}` : `${yrs[0]}-${yrs.at(-1)}`;
-      return `${id}: ${s.title} (${s.unit}, ${span}).`;
-    })
-    .join(" "),
+  description: "Registered statistic ID (see server instructions or list_provinces for units and years).",
 };
 const allYears = questions.flatMap(yearsFor);
 const anyYear = {
@@ -65,7 +66,10 @@ const tools = [
     "purchasing_power",
     "Get a province's monthly minimum wage, food price, kg and trend. Cite the selected Kemnaker and Bank Indonesia sources.",
     {
-      province: { type: "string", description: "Province name or four-digit BPS code" },
+      province: {
+        type: "string",
+        description: "Province name (Indonesian or English) or four-digit BPS code",
+      },
       ...selection,
     },
   ),
@@ -76,10 +80,13 @@ const tools = [
   ),
   tool(
     "province_statistic",
-    `Get any of the ${statisticIds.length} registered provincial statistics for one province, with its rank, yearly trend, and official sources. Call list_provinces to see available IDs and years. A null value means that the source has no figure.`,
+    `Get any of the ${statisticIds.length} registered provincial statistics for one province, with its rank, yearly trend, and official sources. A null value means that the source has no figure.`,
     {
       statistic,
-      province: { type: "string", description: "Province name or four-digit BPS code" },
+      province: {
+        type: "string",
+        description: "Province name (Indonesian or English) or four-digit BPS code",
+      },
       year: anyYear,
     },
   ),
@@ -102,12 +109,18 @@ function report(args) {
 }
 
 function run(spec, args) {
-  if (
-    !object(args) ||
-    Object.keys(args).some((key) => !Object.hasOwn(spec.inputSchema.properties, key)) ||
-    !spec.inputSchema.required.every((key) => Object.hasOwn(args, key))
-  )
-    throw new InputError("Check the tool arguments.");
+  if (!object(args)) throw new InputError("Tool arguments must be a JSON object.");
+  const allowed = Object.keys(spec.inputSchema.properties);
+  const extra = Object.keys(args).filter((key) => !Object.hasOwn(spec.inputSchema.properties, key));
+  if (extra.length) {
+    throw new InputError(
+      `Unexpected argument(s): ${extra.join(", ")}. Allowed: ${allowed.join(", ") || "none"}.`,
+    );
+  }
+  const missing = spec.inputSchema.required.filter((key) => !Object.hasOwn(args, key));
+  if (missing.length) {
+    throw new InputError(`Missing required argument(s): ${missing.join(", ")}.`);
+  }
   if (spec.name === "list_provinces")
     return {
       provinces,
@@ -217,7 +230,7 @@ async function rpc(request) {
           : protocolVersions[0],
         capabilities: { tools: {} },
         serverInfo: { name: "almanak-explorer", version: "2.0.0" },
-        instructions: `This sample covers 34 Indonesian provinces across ${questions.length} research questions (${statisticIds.length} provincial statistics plus food purchasing power across 5 staples). Call list_provinces to see all statistic IDs, units, groups, and year ranges. Distinguish purchasing power from actual spending. Cite the official sources.`,
+        instructions: `This sample covers 34 Indonesian provinces across ${questions.length} research questions (${statisticIds.length} provincial statistics plus food purchasing power for rice, eggs, chicken, beef, sugar in ${years[0]}-${years.at(-1)}). Province arguments accept Indonesian or English names or 4-digit BPS codes. Statistics: ${statisticSummary}. Call list_provinces for full province codes and methods. Distinguish purchasing power from actual spending. Cite the official sources.`,
       });
     case "ping":
       return ok({});

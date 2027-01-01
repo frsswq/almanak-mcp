@@ -819,3 +819,36 @@ test("Per-person and population rates use consistent units in all views", () => 
       assert.doesNotMatch(q[field], /\bresidents?\b/i, q.id + "." + field);
   }
 });
+
+test("MCP accepts English province aliases, keeps tool schemas compact, and names bad arguments", async () => {
+  for (const [alias, code] of [
+    ["West Java", "3200"],
+    ["Yogyakarta", "3400"],
+    ["East Java", "3500"],
+    ["Riau Islands", "2100"],
+    ["North Sumatra", "1200"],
+  ]) {
+    const { result } = await rpc("tools/call", {
+      name: "province_statistic",
+      arguments: { statistic: "layoffs", province: alias, year: 2025 },
+    });
+    assert.equal(result.isError, undefined, alias);
+    assert.equal(result.structuredContent.selected.code, code, alias);
+  }
+  const init = await rpc("initialize", { protocolVersion: "2025-11-25" });
+  for (const id of Object.keys(statistics)) assert.match(init.result.instructions, new RegExp(id));
+  const toolsPayload = JSON.stringify((await rpc("tools/list")).result.tools);
+  assert.ok(toolsPayload.length < 4500, `tools/list bloated: ${toolsPayload.length} bytes`);
+  const missing = await rpc("tools/call", {
+    name: "province_statistic",
+    arguments: { statistic: "layoffs", province: "3100" },
+  });
+  assert.equal(missing.result.isError, true);
+  assert.match(missing.result.content[0].text, /Missing required argument\(s\): year/);
+  const extra = await rpc("tools/call", {
+    name: "list_provinces",
+    arguments: { bogus: 1 },
+  });
+  assert.equal(extra.result.isError, true);
+  assert.match(extra.result.content[0].text, /Unexpected argument\(s\): bogus/);
+});

@@ -12,18 +12,85 @@ export const method = questionById.food.method;
 export class InputError extends Error {}
 
 const provinceCodes = Object.keys(provinces).sort();
-const regionLookup = new Map([
+const normalizeRegionKey = (value) =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(/\./g, " ")
+    .replace(/\s+/g, " ");
+const regionAliases = [
+  ["nad", "1100"],
+  ["nanggroe aceh darussalam", "1100"],
+  ["north sumatra", "1200"],
+  ["north sumatera", "1200"],
+  ["west sumatra", "1300"],
+  ["west sumatera", "1300"],
+  ["south sumatra", "1600"],
+  ["south sumatera", "1600"],
+  ["bangka belitung", "1900"],
+  ["bangka belitung islands", "1900"],
+  ["kepulauan bangka belitung", "1900"],
+  ["riau islands", "2100"],
+  ["kepulauan riau", "2100"],
+  ["kepri", "2100"],
   ["jakarta", "3100"],
+  ["dki", "3100"],
+  ["special capital region of jakarta", "3100"],
+  ["west java", "3200"],
+  ["jabar", "3200"],
+  ["central java", "3300"],
+  ["jateng", "3300"],
+  ["yogyakarta", "3400"],
+  ["special region of yogyakarta", "3400"],
+  ["daerah istimewa yogyakarta", "3400"],
+  ["diy", "3400"],
+  ["jogja", "3400"],
+  ["east java", "3500"],
+  ["jatim", "3500"],
+  ["west nusa tenggara", "5200"],
+  ["ntb", "5200"],
+  ["east nusa tenggara", "5300"],
+  ["ntt", "5300"],
+  ["west kalimantan", "6100"],
+  ["kalbar", "6100"],
+  ["central kalimantan", "6200"],
+  ["kalteng", "6200"],
+  ["south kalimantan", "6300"],
+  ["kalsel", "6300"],
+  ["east kalimantan", "6400"],
+  ["kaltim", "6400"],
+  ["north kalimantan", "6500"],
+  ["kaltara", "6500"],
+  ["north sulawesi", "7100"],
+  ["sulut", "7100"],
+  ["central sulawesi", "7200"],
+  ["sulteng", "7200"],
+  ["south sulawesi", "7300"],
+  ["sulsel", "7300"],
+  ["southeast sulawesi", "7400"],
+  ["south east sulawesi", "7400"],
+  ["sultra", "7400"],
+  ["west sulawesi", "7600"],
+  ["sulbar", "7600"],
+  ["north maluku", "8200"],
+  ["malut", "8200"],
+  ["west papua", "9100"],
+];
+const regionLookup = new Map([
+  ...regionAliases,
   ...Object.entries(provinces).flatMap(([id, label]) => [
     [id, id],
-    [label.toLowerCase(), id],
+    [normalizeRegionKey(label), id],
   ]),
 ]);
 
 export function region(value) {
-  const code = typeof value === "string" ? regionLookup.get(value.trim().toLowerCase()) : undefined;
+  const code = typeof value === "string" ? regionLookup.get(normalizeRegionKey(value)) : undefined;
   if (code) return code;
-  throw new InputError("Choose a province from list_provinces.");
+  const shown = typeof value === "string" ? ` ${JSON.stringify(value)}` : "";
+  throw new InputError(
+    `Unknown province${shown}. Use an Indonesian or English province name or 4-digit BPS code from list_provinces (post-2022 Papua provinces are grouped under Papua or Papua Barat).`,
+  );
 }
 
 const source = ([sha256, url]) => ({ url, sha256 });

@@ -144,19 +144,41 @@ class Vault:
         if not terms:
             raise ValueError("Search query must contain at least one 2+ character term.")
 
-        view = _identifier(self.catalog.get_table(table).view_name)
+        spec = self.catalog.get_table(table)
+        view = _identifier(spec.view_name)
+        if self._remote:
+            self._open_remote(f"SELECT 1 FROM {view}")
+        col_names = [row[0] for row in self.con.execute(f"DESCRIBE {view}").fetchall()]
+        col_set = set(col_names)
+        text_col = "page_text" if "page_text" in col_set else ("text" if "text" in col_set else "")
+        if not text_col:
+            raise ValueError(f"Table {table!r} has no page_text or text column.")
+        text_id = _identifier(text_col)
+
         meta_clauses: list[str] = []
         meta_params: list[Any] = []
         if ticker:
+            if "ticker" not in col_set:
+                raise ValueError(
+                    f"Table {spec.view_name!r} has no 'ticker' column; omit the ticker filter."
+                )
             # DuckDB can skip row groups for an IN list, but not for UPPER(ticker).
             meta_clauses.append(
                 f"ticker IN (SELECT DISTINCT ticker FROM {view} WHERE UPPER(ticker) = ?)"
             )
             meta_params.append(ticker.upper())
         if year is not None:
+            if "year" not in col_set:
+                raise ValueError(
+                    f"Table {spec.view_name!r} has no 'year' column; omit the year filter."
+                )
             meta_clauses.append("year = ?")
             meta_params.append(year)
         if doc_type:
+            if "doc_type" not in col_set:
+                raise ValueError(
+                    f"Table {spec.view_name!r} has no 'doc_type' column; omit the doc_type filter."
+                )
             meta_clauses.append("UPPER(doc_type) = ?")
             meta_params.append(doc_type.upper())
 
@@ -165,12 +187,12 @@ class Vault:
             suffix = term.lstrip("i")
             if suffix and suffix != term:
                 meta_clauses.append(
-                    "CASE WHEN regexp_matches(page_text, ?) THEN regexp_matches(page_text, ?) "
+                    f"CASE WHEN regexp_matches({text_id}, ?) THEN regexp_matches({text_id}, ?) "
                     "ELSE false END"
                 )
                 meta_params.append(_any_case(suffix))
             else:
-                meta_clauses.append("regexp_matches(page_text, ?)")
+                meta_clauses.append(f"regexp_matches({text_id}, ?)")
             meta_params.append(_any_case(term))
 
         # Terms are ASCII, so the bytes removed also count the characters removed.
@@ -179,26 +201,60 @@ class Vault:
         )
         score_params = [param for term in terms for param in (term, len(term))]
 
+        preferred_meta = [
+            "ticker",
+            "entity_id",
+            "doc_id",
+            "pub_id",
+            "publication_id",
+            "decree_id",
+            "institution",
+            "title",
+            "year",
+            "doc_type",
+            "filename",
+            "page_num",
+            "source_sha256",
+        ]
+        selected_meta = [c for c in preferred_meta if c in col_set]
+        meta_select = ", ".join(_identifier(c) for c in selected_meta)
+        meta_prefix = f"{meta_select}, " if meta_select else ""
+
+        order_parts = ["match_score DESC"]
+        if "year" in col_set:
+            order_parts.append("year DESC")
+        for col in (
+            "ticker",
+            "doc_id",
+            "pub_id",
+            "publication_id",
+            "decree_id",
+            "page_num",
+            "filename",
+            "source_sha256",
+        ):
+            if col in col_set:
+                order_parts.append(_identifier(col))
+
         sql = f"""
             WITH candidates AS (
                 SELECT
-                    ticker, entity_id, year, doc_type, filename, page_num, source_sha256,
-                    page_text, LOWER(page_text) AS lower_text
+                    {meta_prefix}{text_id} AS _doc_text,
+                    LOWER({text_id}) AS lower_text
                 FROM {view}
                 WHERE {" AND ".join(meta_clauses)}
             )
             SELECT
-                ticker, entity_id, year, doc_type, filename, page_num, source_sha256,
-                CAST({score} AS INTEGER) AS match_score,
+                {meta_prefix}CAST({score} AS INTEGER) AS match_score,
                 TRIM(
                     SUBSTR(
-                        REPLACE(REPLACE(page_text, CHR(10), ' '), CHR(13), ' '),
+                        REPLACE(REPLACE(_doc_text, CHR(10), ' '), CHR(13), ' '),
                         GREATEST(1, INSTR(lower_text, ?) - 100),
                         280
                     )
                 ) AS snippet
             FROM candidates
-            ORDER BY match_score DESC, year DESC, ticker, page_num, filename, source_sha256
+            ORDER BY {", ".join(order_parts)}
             LIMIT ?
         """
         all_params = [*meta_params, *score_params, terms[0], limit]

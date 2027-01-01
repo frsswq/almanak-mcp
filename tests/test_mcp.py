@@ -209,3 +209,81 @@ manifests:
                 )
                 self.assertFalse(result.is_error, result.content)
                 self.assertEqual(read(result.structured_content["file"]).item(), 4)
+
+    async def test_ergonomic_discovery_profiles_generic_docs_and_sql_hints(self):
+        pl.DataFrame(
+            {
+                "doc_id": ["rep_2025"],
+                "year": [2025],
+                "page_num": [8],
+                "text": ["Danantara dividend payout"],
+                "source_sha256": [self.sha],
+            }
+        ).write_parquet(self.root / "alt_pages.parquet")
+        cat = self.root / "ergo_catalog.yaml"
+        cat.write_text(
+            """vault_name: ergo
+dimensions:
+  dim_entity:
+    path: dim_entity.parquet
+    primary_key: [entity_id]
+domains:
+  documents:
+    tables:
+      pages:
+        path: pages.parquet
+        join_keys: [entity_id]
+  reports:
+    tables:
+      alt_pages:
+        path: alt_pages.parquet
+manifests:
+  source_manifest:
+    path: manifest.parquet
+""",
+            encoding="utf-8",
+        )
+        pl.DataFrame({"entity_id": ["1"], "hq_region_id": ["3100"]}).write_parquet(
+            self.root / "dim_entity.parquet"
+        )
+        with open_vault(catalog_path=cat, curated_dir=self.root) as vault:
+            server = create_server(vault, self.root / "exports")
+            async with Client(server) as client:
+                # Partial match fallback prevents zero-hit dead-ends on extra entity words.
+                found = await client.call_tool("find_tables", {"query": "Jakarta pages"})
+                self.assertTrue(found.structured_content["partial_match"])
+                self.assertIn(
+                    "documents__pages", [t["table"] for t in found.structured_content["tables"]]
+                )
+                # describe_table includes profile stats and join targets.
+                desc = (
+                    await client.call_tool("describe_table", {"table": "documents.pages"})
+                ).structured_content
+                self.assertEqual(desc["row_count"], 1)
+                self.assertEqual(desc["year_range"], [2025, 2025])
+                self.assertEqual(desc["join_targets"]["entity_id"], "dim_entity")
+                self.assertEqual(
+                    desc["join_targets"]["source_sha256"], "get_source / source_manifest"
+                )
+                # search_docs works on tables using `text` + `doc_id` without `ticker`.
+                alt = await client.call_tool(
+                    "search_docs",
+                    {"query": "danantara dividend", "table": "reports__alt_pages", "year": 2025},
+                )
+                self.assertFalse(alt.is_error, alt.content)
+                self.assertEqual(alt.structured_content["pages"][0]["doc_id"], "rep_2025")
+                bad_filter = await client.call_tool(
+                    "search_docs",
+                    {"query": "danantara", "table": "reports__alt_pages", "ticker": "ABC"},
+                )
+                self.assertTrue(bad_filter.is_error)
+                self.assertIn("no 'ticker' column", bad_filter.content[0].text)
+                # SQL errors include recovery hints for dotted names and missing columns.
+                dot_err = await client.call_tool("query", {"sql": "SELECT * FROM documents.pages"})
+                self.assertTrue(dot_err.is_error)
+                self.assertIn("documents__pages", dot_err.content[0].text)
+                col_err = await client.call_tool(
+                    "query", {"sql": "SELECT sha256 FROM documents__pages"}
+                )
+                self.assertTrue(col_err.is_error)
+                self.assertIn("source_sha256", col_err.content[0].text)
