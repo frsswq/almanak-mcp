@@ -93,6 +93,7 @@ For example, call `province_statistic` with `{"statistic":"investment","province
 Use a province name or the four-digit code from `list_provinces`.
 The MCP endpoint and the JSON API share a limit of 60 requests per minute per IP address.
 If the server returns HTTP 429, wait a minute before trying again.
+The public server logs MCP method names, tool names, and selected query parameters for 7 days to monitor usage.
 
 ## Inspect the code
 

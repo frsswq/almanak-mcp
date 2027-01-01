@@ -895,3 +895,72 @@ test("MCP accepts English province aliases, keeps tool schemas compact, and name
   assert.equal(extra.result.isError, true);
   assert.match(extra.result.content[0].text, /Unexpected argument\(s\): bogus/);
 });
+
+test("MCP emits structured usage logs without logging non-MCP routes or unexpected args", async () => {
+  const entries = [];
+  const originalLog = console.log;
+  console.log = (entry) => entries.push(entry);
+  try {
+    await post(
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-11-25",
+          clientInfo: { name: "claude-code", version: "2.1.0" },
+        },
+      },
+      { "user-agent": "claude-code/2.1.0" },
+    );
+    await post(
+      {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "province_statistic",
+          arguments: { statistic: "investment", province: "Sulawesi Tengah", year: 2025 },
+        },
+      },
+      { "user-agent": "claude-code/2.1.0" },
+    );
+    await post({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { name: "list_provinces", arguments: { secret: "do-not-log" } },
+    });
+    await send("/mcp", { method: "POST" }, { REQUESTS: { limit: async () => ({ success: false }) } });
+    await send("/api/explore?province=3100&food=rice&year=2025");
+    await send("/card.svg?question=food&province=3100&food=rice&year=2025");
+  } finally {
+    console.log = originalLog;
+  }
+
+  assert.equal(entries.length, 4);
+  assert.deepEqual(entries[0], {
+    event: "mcp",
+    country: null,
+    ua: "claude-code/2.1.0",
+    method: "initialize",
+    protocolVersion: "2025-11-25",
+    client: "claude-code",
+    clientVersion: "2.1.0",
+    status: 200,
+  });
+  assert.deepEqual(entries[1], {
+    event: "mcp",
+    country: null,
+    ua: "claude-code/2.1.0",
+    method: "tools/call",
+    tool: "province_statistic",
+    args: { statistic: "investment", province: "Sulawesi Tengah", year: 2025 },
+    ok: true,
+    status: 200,
+  });
+  assert.equal(entries[2].ok, false);
+  assert.equal(entries[2].args, undefined);
+  assert.match(entries[2].error, /Unexpected argument/);
+  assert.equal(entries[3].status, 429);
+});

@@ -12,5 +12,13 @@
   },
   "ratelimits": [
     {"name": "REQUESTS", "namespace_id": "742601", "simple": {"limit": 60, "period": 60}}
-  ]
+  ],
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": false,
+      "persist": true
+    }
+  }
 }

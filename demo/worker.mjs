@@ -173,6 +173,30 @@ function describe(name, { statistic: id, province = "3100", year }) {
 }
 
 const object = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+const clip = (value, max = 120) =>
+  typeof value === "string" ? value.slice(0, max) : undefined;
+const summarizeArgs = (args) => {
+  if (!object(args)) return undefined;
+  const out = {};
+  for (const key of ["statistic", "province", "food", "year"]) {
+    if (!Object.hasOwn(args, key)) continue;
+    const value = args[key];
+    if (typeof value === "string") out[key] = value.slice(0, 60);
+    else if (typeof value === "number" && Number.isFinite(value)) out[key] = value;
+  }
+  return Object.keys(out).length ? out : undefined;
+};
+const logMcp = (request, fields) => {
+  const entry = {
+    event: "mcp",
+    country: request.cf?.country ?? null,
+    ua: clip(request.headers.get("user-agent")) ?? null,
+  };
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined) entry[key] = value;
+  }
+  console.log(entry);
+};
 const json = (body, status = 200) =>
   Response.json(body, {
     status,
@@ -183,16 +207,25 @@ const error = (id, code, message, status = 200) =>
 const rejectMethod = (allow) => new Response(null, { status: 405, headers: { Allow: allow } });
 
 async function rpc(request) {
-  if (request.method !== "POST") return rejectMethod("POST");
+  if (request.method !== "POST") {
+    logMcp(request, { httpMethod: request.method, status: 405 });
+    return rejectMethod("POST");
+  }
   if (
     request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json"
-  )
+  ) {
+    logMcp(request, { status: 415 });
     return new Response(null, { status: 415 });
+  }
   const version = request.headers.get("MCP-Protocol-Version");
-  if (version && !protocolVersions.includes(version))
+  if (version && !protocolVersions.includes(version)) {
+    logMcp(request, { status: 400, error: "Unsupported protocol version" });
     return error(null, -32600, "Unsupported protocol version", 400);
-  if (Number(request.headers.get("content-length")) > 16384)
+  }
+  if (Number(request.headers.get("content-length")) > 16384) {
+    logMcp(request, { status: 413 });
     return new Response(null, { status: 413 });
+  }
   let msg;
   try {
     const reader = request.body.getReader();
@@ -205,52 +238,94 @@ async function rpc(request) {
       size += value.byteLength;
       if (size > 16384) {
         await reader.cancel();
+        logMcp(request, { status: 413 });
         return new Response(null, { status: 413 });
       }
       text += decoder.decode(value, { stream: true });
     }
     msg = JSON.parse(text + decoder.decode());
   } catch {
+    logMcp(request, { status: 400, error: "Invalid JSON" });
     return error(null, -32700, "Invalid JSON", 400);
   }
-  if (!object(msg) || msg.jsonrpc !== "2.0" || typeof msg.method !== "string")
+  if (!object(msg) || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
+    logMcp(request, { status: 400, error: "Invalid request" });
     return error(null, -32600, "Invalid request", 400);
+  }
   const { method, id, params = {} } = msg;
-  if (!object(params)) return error(null, -32602, "Invalid params", 400);
-  if (id === undefined && method.startsWith("notifications/"))
+  if (!object(params)) {
+    logMcp(request, { method: clip(method, 60), status: 400, error: "Invalid params" });
+    return error(null, -32602, "Invalid params", 400);
+  }
+  if (id === undefined && method.startsWith("notifications/")) {
+    logMcp(request, { method: clip(method, 60), status: 202 });
     return new Response(null, { status: 202 });
-  if (typeof id !== "string" && !Number.isSafeInteger(id))
+  }
+  if (typeof id !== "string" && !Number.isSafeInteger(id)) {
+    logMcp(request, { method: clip(method, 60), status: 400, error: "Invalid id" });
     return error(null, -32600, "Invalid id", 400);
+  }
   const ok = (result) => json({ jsonrpc: "2.0", id, result });
   switch (method) {
-    case "initialize":
+    case "initialize": {
+      const protocolVersion = protocolVersions.includes(params.protocolVersion)
+        ? params.protocolVersion
+        : protocolVersions[0];
+      logMcp(request, {
+        method,
+        protocolVersion,
+        client: clip(params.clientInfo?.name, 60),
+        clientVersion: clip(params.clientInfo?.version, 40),
+        status: 200,
+      });
       return ok({
-        protocolVersion: protocolVersions.includes(params.protocolVersion)
-          ? params.protocolVersion
-          : protocolVersions[0],
+        protocolVersion,
         capabilities: { tools: {} },
         serverInfo: { name: "almanak-explorer", version: "2.0.0" },
         instructions: `This sample covers 34 Indonesian provinces across ${questions.length} research questions (${statisticIds.length} provincial statistics plus food purchasing power for rice, eggs, chicken, beef, sugar in ${years[0]}-${years.at(-1)}). Province arguments accept Indonesian or English names or 4-digit BPS codes. Statistics: ${statisticSummary}. Call list_provinces for full province codes and methods. Distinguish purchasing power from actual spending. Cite the official sources.`,
       });
+    }
     case "ping":
+      logMcp(request, { method, status: 200 });
       return ok({});
     case "tools/list":
+      logMcp(request, { method, status: 200 });
       return ok({ tools });
     case "tools/call": {
       const spec = tools.find((t) => t.name === params.name);
-      if (!spec) return error(id, -32602, "Unknown tool");
+      if (!spec) {
+        logMcp(request, {
+          method,
+          tool: clip(params.name, 60),
+          ok: false,
+          error: "Unknown tool",
+          status: 200,
+        });
+        return error(id, -32602, "Unknown tool");
+      }
+      const args = summarizeArgs(params.arguments);
       try {
         const result = run(spec, params.arguments === undefined ? {} : params.arguments);
+        logMcp(request, { method, tool: spec.name, args, ok: true, status: 200 });
         return ok({
           content: [{ type: "text", text: JSON.stringify(result) }],
           structuredContent: result,
         });
       } catch (e) {
         if (!(e instanceof InputError)) throw e;
+        logMcp(request, {
+          method,
+          tool: spec.name,
+          args,
+          ok: false,
+          error: clip(e.message),
+          status: 200,
+        });
         return ok({ isError: true, content: [{ type: "text", text: e.message }] });
       }
     }
     default:
+      logMcp(request, { method: clip(method, 60), ok: false, error: "Unknown method", status: 200 });
       return error(id, -32601, "Unknown method");
   }
 }
@@ -290,15 +365,20 @@ export default {
     if (!["/mcp", "/api/explore"].includes(url.pathname))
       return new Response("Not found", { status: 404 });
     const origin = request.headers.get("origin");
-    if (origin && origin !== url.origin) return new Response(null, { status: 403 });
+    if (origin && origin !== url.origin) {
+      if (url.pathname === "/mcp") logMcp(request, { status: 403, error: "Forbidden origin" });
+      return new Response(null, { status: 403 });
+    }
     const { success } = await env.REQUESTS.limit({
       key: request.headers.get("CF-Connecting-IP") || "unknown",
     });
-    if (!success)
+    if (!success) {
+      if (url.pathname === "/mcp") logMcp(request, { status: 429, error: "Rate limited" });
       return new Response("Try again in a minute.", {
         status: 429,
         headers: { "Retry-After": "60" },
       });
+    }
     if (url.pathname === "/mcp") return rpc(request);
     if (request.method !== "GET") return rejectMethod("GET");
     const q = url.searchParams;
