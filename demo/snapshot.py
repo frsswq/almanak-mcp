@@ -261,7 +261,7 @@ def build_indicators(root: Path, regions: dict) -> dict:
             raise ValueError(f"Incomplete investment data for {name}")
         if spec.get("citeYearForMissing"):
             for by_code in per_year_sources.values():
-                # Absence can only be checked against all certificate files for the year.
+                # Absence can only be checked against the complete annual export.
                 all_ids = sorted({idx for ids in by_code.values() for idx in ids})
                 for code in region_codes:
                     by_code.setdefault(code, all_ids)

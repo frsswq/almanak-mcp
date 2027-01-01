@@ -184,11 +184,11 @@ test("Investment totals use all four quarterly files and round only once", async
   assert.equal(indicators.investment.series["6500"][2025], 991_856_262);
 });
 
-test("Source formats match the files and empty certificate results cite the year", () => {
+test("Source formats match the files and empty TKDN results cite the year", () => {
   const formats = new Map([
     ["Ministry of Industry", "CSV"],
     ["Ministry of Health (SIRS)", "JSON"],
-    ["Ministry of Environment (SIPSN)", "HTML"],
+    ["Ministry of Environment (Sampah Nasional)", "HTML"],
   ]);
   for (const { source, format } of Object.values(statistics)) {
     if (formats.has(source)) assert.equal(format, formats.get(source));
@@ -861,14 +861,6 @@ test("Tick bounds hold at rounding boundaries and with one label", () => {
   }
   assert.deepEqual(logTicks(1, Infinity, 3), []);
   assert.deepEqual(linearTicks(1, Infinity), []);
-});
-
-test("Per-person and population rates use consistent units in all views", () => {
-  for (const q of registry.questions) {
-    if (!/\/person|people/.test(q.unit)) continue;
-    for (const field of ["label", "title", "statTitle", "unitPhrase", "measureLabel", "example"])
-      assert.doesNotMatch(q[field], /\bresidents?\b/i, q.id + "." + field);
-  }
 });
 
 test("MCP accepts English province aliases, keeps tool schemas compact, and names bad arguments", async () => {

@@ -29,7 +29,9 @@ It assumes the worker spends the entire wage on that food.
 It does not measure household spending or the full cost of living.
 
 Four provinces were created in Papua in 2022.
-Their figures are counted in the original province, Papua or Papua Barat, so that years stay comparable.
+The map adds counts for these provinces to Papua or Papua Barat before calculating ratios.
+For published rates and indexes, the map uses each original province’s published figure.
+Separate figures for the new provinces first appear in the HDI data in 2022, JKN in 2023, and unemployment and poverty in 2024.
 The food question leaves out the new provinces.
 
 The ministry has no December 2024 layoff figure for Papua or Papua Barat.
@@ -37,7 +39,18 @@ The map shows "No data" for these provinces.
 Both investment statistics use all four quarterly BKPM files for each year.
 The first quarter of 2020 reports zero foreign investment in Sulawesi Barat.
 The calculation keeps zero entries and rounds only the annual result.
-If a province has no domestic-content certificates, the result links to all certificate files for that year.
+The TKDN map counts rows in the general annual export by producer province.
+It excludes the overlapping small-industry and services exports.
+A missing value means the export has no rows for that province.
+The CSV has no certificate numbers.
+The [ministry’s national recap](https://tkdn.kemenperin.go.id/rekapitulasi) reports certificates issued, a different measure.
+
+Bank Indonesia reports outstanding commercial and rural bank loans by reporting bank location in SEKDA II23.
+The figures cannot identify where borrowers spent the funds.
+
+The hospital rate uses the provincial totals in the [SIRS response](https://sirs.kemkes.go.id/fo/home/list_prop_noncovid?id=0).
+The directory in the same response has fewer entries.
+The rate does not establish how many hospitals were operating.
 
 The map puts the provinces into five groups of similar size, from the lowest values to the highest.
 Provinces with the same value are always in the same group.
