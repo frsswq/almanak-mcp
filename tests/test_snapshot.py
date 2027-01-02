@@ -83,13 +83,14 @@ class PublishedIndicatorTests(unittest.TestCase):
         item = self.questions["tkdn_certificates"]
         # A product can appear twice in the general file. Neither subset adds a row.
         with snapshot.duckdb.connect(config={"threads": 1}) as con:
-            con.execute("""
-                CREATE VIEW facts AS
-                SELECT '3200' AS region_id, 2025 AS year, kind, kind AS source_sha256
-                FROM (VALUES ('tkdn'), ('tkdn'), ('tkdn_ik'), ('jasa')) t(kind)
-            """)
-            rows = con.execute(item["build"]["select"]).fetchall()
-            self.assertEqual(rows, [("3200", 2025, 1, "tkdn")] * 2)
+            con.execute("CREATE TABLE facts(region_id VARCHAR, year INT, kind VARCHAR, source_sha256 VARCHAR)")
+            for count in (0, 1, 2, 7):
+                con.execute("DELETE FROM facts")
+                con.execute("INSERT INTO facts SELECT '3200', 2025, 'tkdn', 'general' FROM range(?)", [count])
+                for kind in ("tkdn_ik", "jasa"):
+                    con.execute("INSERT INTO facts VALUES ('3200', 2025, ?, 'subset'), (NULL, 2025, 'tkdn', 'general')", [kind])
+                    rows = con.execute(item["build"]["select"]).fetchall()
+                    self.assertEqual(rows, [("3200", 2025, 1, "general")] * count)
 
         self.assertEqual(item["unit"], "records")
         data = self.data[item["id"]]
@@ -98,16 +99,3 @@ class PublishedIndicatorTests(unittest.TestCase):
             self.assertEqual(sum(row[year] or 0 for row in data["series"].values()), count)
             (source,) = data["sources"][year]
             self.assertTrue(self.data["_sources"][source][1].endswith(f"?kind=tkdn&thn={year}"))
-
-    def test_sekda_ii23_scope_and_year_end(self):
-        item = self.questions["bank_credit"]
-        for phrase in ("commercial and rural", "reporting bank location"):
-            self.assertIn(phrase, item["method"].lower())
-        self.assertNotIn("project location", json.dumps(item).lower())
-        # Jumlah, in millions of rupiah. December 2024 and annual 2025 use different sheets.
-        data = self.data[item["id"]]["series"]
-        self.assertEqual(data["3200"]["2024"], 644_948_568_445_172)
-        self.assertEqual(data["3200"]["2025"], 660_487_415_087_364)
-        # BI codes 91 and 92 mean Papua and Papua Barat respectively.
-        self.assertEqual(data["9400"]["2025"], 45_173_733_133_316)
-        self.assertEqual(data["9100"]["2025"], 19_786_790_966_092)

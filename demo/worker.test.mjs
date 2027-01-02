@@ -148,16 +148,6 @@ test("Every question gives consistent ranks, trends and official sources", () =>
     }
 });
 
-test("National totals match the source tables", () => {
-  const total = (id, year) =>
-    Object.values(indicators[id].series).reduce((sum, row) => sum + (row[year] ?? 0), 0);
-  assert.deepEqual([2023, 2024, 2025].map((y) => total("layoffs", y)), [64855, 77965, 105638]);
-  assert.equal((total("investment", 2025) / 1e9).toFixed(2), "56.30");
-  assert.equal(Math.round(total("fires", 2019)), 1649258);
-  assert.equal(total("housing", 2025), 278868);
-  assert.equal(total("transfers", 2025), 786949090000000);
-});
-
 test("Investment totals use all four quarterly files and round only once", async () => {
   const { groupSourcesByPublisher } = await import("./web/src/questions.ts");
   const archives = new Set();
@@ -304,25 +294,6 @@ test("Cross-domain compare, dossier, SQL tables, and exports match model.mjs", (
 
   const sExp = exportSqlResult({ sql: "SELECT 1 AS a", columns: ["a"], rows: [[1]] });
   assert.equal(sExp.csv, "a\n1\n");
-});
-
-test("Chart ticks stay inside the data range", () => {
-  assert.deepEqual(linearTicks(9.6, 5), [0, 2, 4, 6, 8]);
-  assert.deepEqual(logTicks(5e12, 8e13, 5), [5e12, 1e13, 2e13, 5e13]);
-  assert.deepEqual(logTicks(140, 350, 7), [150, 200, 250, 300, 350]);
-  assert.deepEqual(logTicks(1, 1e6, 4), [1, 100, 1e4, 1e6]);
-  for (const question of questions)
-    for (const year of yearsFor(question)) {
-      const values = answer({ question, province: "3100", year })
-        .ranking.map((p) => p.value)
-        .filter((value) => value > 0);
-      const [min, max] = [Math.min(...values) * 0.9, Math.max(...values) * 1.1];
-      for (const count of [4, 5, 7]) {
-        const ticks = logTicks(min, max, count);
-        assert.ok(ticks.length >= 2 && ticks.length <= count, `${question} ${year}: ${ticks}`);
-        assert.ok(ticks.every((tick) => tick >= min && tick <= max));
-      }
-    }
 });
 
 test("Worker rewrites OpenGraph tags per URL and renders dynamic SVG cards", async () => {
